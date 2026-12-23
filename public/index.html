@@ -386,6 +386,8 @@
   .lists-manage-name{ flex:1; font-size:.95rem; min-width:0; overflow:hidden; text-overflow:ellipsis; }
   .lists-manage-row .chip-btn{ flex:none; padding:8px 10px; font-size:.8rem; }
 
+  .import-spinner[hidden]{ display:none; }
+  #recipeImportShotBtn[aria-disabled="true"]{ opacity:.6; pointer-events:none; }
   .import-spinner{
     width:18px; height:18px; border-radius:50%;
     border:2px solid rgba(255,255,255,.35); border-top-color:#fff;
@@ -1487,8 +1489,13 @@
       </div>
       <div class="hint" id="recipeImportStatus" style="margin-top:8px;" role="status"></div>
       <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
-        <input type="file" id="recipeImportShotInput" accept="image/*" multiple hidden>
-        <button type="button" class="chip-btn" id="recipeImportShotBtn" style="width:100%;justify-content:center;padding:12px 14px;">📷 Import from a screenshot</button>
+        <input type="file" id="recipeImportShotInput" accept="image/*" multiple style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none;">
+        <label for="recipeImportShotInput" class="chip-btn" id="recipeImportShotBtn" role="button" tabindex="0" style="width:100%;justify-content:center;padding:12px 14px;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:8px;">
+          <span class="import-spinner" id="recipeImportShotSpinner" hidden aria-hidden="true" style="border-color:rgba(0,0,0,.15);border-top-color:var(--accent);"></span>
+          <span id="recipeImportShotLabel">📷 Import from a screenshot</span>
+        </label>
+        <div class="hint" id="recipeImportShotStatus" role="status" style="margin-top:6px;" hidden></div>
+        <button type="button" class="chip-btn" id="recipeImportShotUpgrade" hidden style="margin-top:6px;width:100%;justify-content:center;">See Pro options</button>
         <div class="hint" style="margin-top:6px;">For recipes shown in a post's picture or video. Pick up to 3 screenshots. Uses Photo AI (Pro).</div>
       </div>
     </div>
@@ -6982,6 +6989,7 @@
 
   function resetRecipeImportUi(){
     importedRecipeDraft = null;
+    setShotStatus("");
     if(recipeImportUrl) recipeImportUrl.value = "";
     if(recipeImportPaste) recipeImportPaste.value = "";
     if(recipeImportPasteWrap) recipeImportPasteWrap.hidden = true;
@@ -7223,16 +7231,48 @@
   // Screenshot of a social post (recipe shown in the picture or video) → same preview.
   var recipeImportShotInput = document.getElementById("recipeImportShotInput");
   var recipeImportShotBtn = document.getElementById("recipeImportShotBtn");
+  var recipeImportShotStatus = document.getElementById("recipeImportShotStatus");
+  var recipeImportShotLabel = document.getElementById("recipeImportShotLabel");
+  var recipeImportShotSpinner = document.getElementById("recipeImportShotSpinner");
+  var recipeImportShotUpgrade = document.getElementById("recipeImportShotUpgrade");
+  // Feedback sits right under the button (and scrolls into view): on a phone the
+  // dialog's main status line is often off screen when this button is tapped.
+  function setShotStatus(text, opts){
+    opts = opts || {};
+    if(recipeImportShotStatus){
+      recipeImportShotStatus.textContent = text || "";
+      recipeImportShotStatus.hidden = !text;
+    }
+    if(recipeImportShotUpgrade) recipeImportShotUpgrade.hidden = !opts.upgrade;
+    if(text && recipeImportShotStatus && recipeImportShotStatus.scrollIntoView){
+      try{ recipeImportShotStatus.scrollIntoView({ block: "nearest", behavior: "smooth" }); }catch(e){}
+    }
+  }
+  function setShotBusy(on, count){
+    if(recipeImportShotBtn) recipeImportShotBtn.setAttribute("aria-disabled", on ? "true" : "false");
+    if(recipeImportShotSpinner) recipeImportShotSpinner.hidden = !on;
+    if(recipeImportShotLabel){
+      recipeImportShotLabel.textContent = on
+        ? "Reading your screenshot" + (count > 1 ? "s" : "") + "…"
+        : "📷 Import from a screenshot";
+    }
+  }
+  if(recipeImportShotUpgrade){
+    recipeImportShotUpgrade.addEventListener("click", function(){
+      // The upgrade panel sits under open dialogs, so close this one first.
+      if(recipeImportDialog && recipeImportDialog.open) recipeImportDialog.close();
+      openUpgradeGate("Import from a screenshot");
+    });
+  }
   function importRecipeFromScreenshots(files){
     files = Array.prototype.slice.call(files || [], 0, 3);
     if(!files.length) return;
     if(!hasVisionAI()){
-      if(recipeImportStatus) recipeImportStatus.textContent = needApiKeyMessage();
+      setShotStatus(needApiKeyMessage());
       return;
     }
-    if(recipeImportStatus) recipeImportStatus.textContent = "Reading your screenshot" + (files.length > 1 ? "s" : "") + "…";
-    if(recipeImportShotBtn) recipeImportShotBtn.disabled = true;
-    setImportLoading(true);
+    setShotStatus("Reading your screenshot" + (files.length > 1 ? "s" : "") + " — this can take up to 30 seconds…");
+    setShotBusy(true, files.length);
     aiJson(
       "These are screenshots of a recipe from a social media post (Facebook, Instagram, TikTok) — a photo, a video frame, or the post text. " +
       "Read the recipe across all screenshots. Reply with ONLY a JSON object shaped like " +
@@ -7244,10 +7284,10 @@
       var ingredients = (data && Array.isArray(data.ingredients) ? data.ingredients : [])
         .map(function(x){ return String(x || "").trim(); }).filter(Boolean).slice(0, 60);
       if(!ingredients.length){
-        if(recipeImportStatus) recipeImportStatus.textContent = "Couldn't spot ingredients in that screenshot. Try one where the ingredient list is on screen.";
+        setShotStatus("Couldn't spot ingredients in that screenshot. Try one where the ingredient list is on screen.");
         return;
       }
-      if(recipeImportStatus) recipeImportStatus.textContent = "";
+      setShotStatus("");
       showImportedPreview({
         title: String(data.title || "").trim().slice(0, 160) || "Recipe from screenshot",
         servings: data.servings ? String(data.servings).slice(0, 40) : "",
@@ -7256,15 +7296,31 @@
           .map(function(x){ return String(x || "").trim(); }).filter(Boolean).slice(0, 60)
       });
     }).catch(function(e){
-      if(recipeImportStatus) recipeImportStatus.textContent = sampleErrorMessage(e && e.code, e && e.message);
+      var code = e && e.code;
+      var needsPro = code === "subscription_required" || (code === "auth_required" && !isBetaTester());
+      if(needsPro){
+        // anthropicMessages opened the upgrade panel, but it's hidden behind this dialog.
+        var gate = document.getElementById("accessGate");
+        if(gate) gate.hidden = true;
+        document.body.classList.remove("gated");
+        setShotStatus(
+          accessSession.authenticated
+            ? "Reading screenshots is part of Pro. Start a free 7-day trial to use it."
+            : "Reading screenshots is part of Pro. Sign in to try it free for 7 days.",
+          { upgrade: true }
+        );
+        return;
+      }
+      setShotStatus(sampleErrorMessage(code, e && e.message));
     }).finally(function(){
-      setImportLoading(false);
-      if(recipeImportShotBtn) recipeImportShotBtn.disabled = false;
+      setShotBusy(false);
       if(recipeImportShotInput) recipeImportShotInput.value = "";
     });
   }
   if(recipeImportShotBtn && recipeImportShotInput){
-    recipeImportShotBtn.addEventListener("click", function(){ recipeImportShotInput.click(); });
+    recipeImportShotBtn.addEventListener("keydown", function(ev){
+      if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); recipeImportShotInput.click(); }
+    });
     recipeImportShotInput.addEventListener("change", function(){
       importRecipeFromScreenshots(recipeImportShotInput.files);
     });
