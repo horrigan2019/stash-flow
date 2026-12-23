@@ -2,9 +2,32 @@ import { getSessionUser, readSessionToken } from "@/lib/auth";
 import { bumpDailyUsage, isSubscribed, storeBackend, type UserRecord } from "@/lib/store";
 
 /** Models the app actually uses — anything else is refused. */
-export const ALLOWED_MODELS = ["claude-haiku-4-5", "claude-sonnet-4-5"] as const;
+export const ALLOWED_MODELS = ["claude-haiku-4-5", "claude-sonnet-5-6"] as const;
 export const QUICK_MODEL = "claude-haiku-4-5";
-export const MAX_OUTPUT_TOKENS = 4096;
+export const DEFAULT_MODEL = "claude-sonnet-5-6";
+export const MAX_OUTPUT_TOKENS = 8192;
+
+/**
+ * Older app pages (still cached on phones) may ask for a model Anthropic has
+ * retired. Claude Sonnet 4.5 was retired on Nov 30, 2026 and now returns 404.
+ */
+export const RETIRED_MODEL_REPLACEMENTS: Record<string, string> = {
+  "claude-sonnet-4-5": DEFAULT_MODEL,
+};
+
+/** Request fields a model needs beyond model / max_tokens / messages. */
+export function modelExtras(model: string): { body: Record<string, unknown>; betas: string[] } {
+  if (model === DEFAULT_MODEL) {
+    // Sonnet 5.6 always thinks; reading a photo or recipe needs little of it,
+    // and low effort keeps replies quick. If a safety check declines a request,
+    // the API retries it on a fallback model it chooses.
+    return {
+      body: { output_config: { effort: "low" }, fallbacks: "default" },
+      betas: ["server-side-fallback-2026-07-01"],
+    };
+  }
+  return { body: {}, betas: [] };
+}
 
 /** Per-user AI calls per day (UTC). Override with VISION_DAILY_LIMIT. */
 export function dailyLimit(): number {

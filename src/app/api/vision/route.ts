@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import {
   ALLOWED_MODELS,
   MAX_OUTPUT_TOKENS,
+  RETIRED_MODEL_REPLACEMENTS,
+  modelExtras,
   requireAiAccess,
   serverApiKey,
 } from "@/lib/ai-access";
@@ -35,7 +37,8 @@ function sanitizeBody(raw: string): { body: Record<string, unknown> } | { error:
     return { error: "Request body must be an object." };
   }
   const input = parsed as Record<string, unknown>;
-  const model = String(input.model || "");
+  const requested = String(input.model || "");
+  const model = RETIRED_MODEL_REPLACEMENTS[requested] || requested;
   if (!(ALLOWED_MODELS as readonly string[]).includes(model)) {
     return { error: "That AI model isn't available." };
   }
@@ -87,6 +90,7 @@ export async function POST(request: Request) {
     return errorJson(400, "invalid_request_error", clean.error);
   }
 
+  const extras = modelExtras(String(clean.body.model));
   let upstream: Response;
   try {
     upstream = await fetch("https://api.anthropic.com/v1/messages", {
@@ -95,8 +99,9 @@ export async function POST(request: Request) {
         "content-type": "application/json",
         "x-api-key": apiKey,
         "anthropic-version": "2023-06-01",
+        ...(extras.betas.length ? { "anthropic-beta": extras.betas.join(",") } : {}),
       },
-      body: JSON.stringify(clean.body),
+      body: JSON.stringify({ ...clean.body, ...extras.body }),
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Upstream request failed";
@@ -137,6 +142,17 @@ export async function POST(request: Request) {
       503,
       "configuration_error",
       "Photo AI could not authenticate with the AI provider. The site owner should check ANTHROPIC_API_KEY in Vercel (Production) — valid key from console.anthropic.com, then Redeploy."
+    );
+  }
+
+  // A retired or unknown model is a 404 upstream. Don't pass it through: the
+  // app reads 404 as "this route is missing" and shows a vague message.
+  if (upstream.status === 404) {
+    console.error("[vision] Anthropic model not found", { model: clean.body.model });
+    return errorJson(
+      503,
+      "configuration_error",
+      "Photo AI's model isn't available from the AI provider anymore. The app needs an update to a current model."
     );
   }
 

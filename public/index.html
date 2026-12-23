@@ -1121,6 +1121,7 @@
       <button class="chip-btn" id="installAppBtn" type="button" hidden style="margin-top:8px;">📲 Install app</button>
     </div>
     <button class="dialog-close" id="closeSettings" type="button">Done</button>
+    <div class="hint" id="appVersionLabel" style="text-align:center;margin-top:12px;opacity:.7;">App version 2026-12-23d</div>
   </div>
 </dialog>
 
@@ -6070,7 +6071,7 @@
         denied.code = accessSession.authenticated ? "subscription_required" : "auth_required";
         return Promise.reject(denied);
       }
-      var model = opts.modelTier === "quick" ? "claude-haiku-4-5" : "claude-sonnet-4-5";
+      var model = opts.modelTier === "quick" ? "claude-haiku-4-5" : "claude-sonnet-5-6";
       var buildContent = opts.images && opts.images.length
         ? Promise.all(opts.images.map(fileToAnthropicImage)).then(function(imgs){
             var parts = imgs.map(function(img){
@@ -6778,6 +6779,8 @@
   recipePhotoInput.addEventListener("change", function(){
     recipeScanPhotoBtn.hidden = !recipePhotoInput.files[0];
     recipeScanStatus.textContent = "";
+    // Start reading right away — people expect picking the photo to be enough.
+    if(recipePhotoInput.files[0]) recipeScanPhotoBtn.click();
   });
 
   document.getElementById("recipeVaultBtn").addEventListener("click", function(){
@@ -6791,7 +6794,8 @@
     var file = recipePhotoInput.files[0];
     if(!file) return;
     if(!hasVisionAI()){ recipeScanStatus.textContent = needApiKeyMessage(); return; }
-    recipeScanStatus.textContent = "Reading the photo…";
+    recipeScanStatus.textContent = "Reading the photo — this can take up to 30 seconds…";
+    try{ recipeScanStatus.scrollIntoView({ block: "nearest", behavior: "smooth" }); }catch(e){}
     recipeScanPhotoBtn.disabled = true;
     aiJson(
       "This is a photo of a recipe — a card, a cookbook page, or a handwritten note. Transcribe it faithfully. " +
@@ -7321,8 +7325,22 @@
     recipeImportShotBtn.addEventListener("keydown", function(ev){
       if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); recipeImportShotInput.click(); }
     });
-    recipeImportShotInput.addEventListener("change", function(){
-      importRecipeFromScreenshots(recipeImportShotInput.files);
+    // Some phones fire "input" but not "change" (or both) — handle each pick once.
+    var lastShotPick = "";
+    function onShotPicked(){
+      var files = recipeImportShotInput.files;
+      if(!files || !files.length) return;
+      var key = Array.prototype.map.call(files, function(f){ return f.name + ":" + f.size + ":" + f.lastModified; }).join("|");
+      if(key === lastShotPick) return;
+      lastShotPick = key;
+      setTimeout(function(){ lastShotPick = ""; }, 1500);
+      importRecipeFromScreenshots(files);
+    }
+    recipeImportShotInput.addEventListener("change", onShotPicked);
+    recipeImportShotInput.addEventListener("input", onShotPicked);
+    recipeImportShotBtn.addEventListener("click", function(){
+      if(recipeImportShotBtn.getAttribute("aria-disabled") === "true") return;
+      setShotStatus("Pick your screenshot — it will start reading as soon as you choose it.");
     });
   }
 
