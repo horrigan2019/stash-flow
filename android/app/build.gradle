@@ -1,0 +1,62 @@
+plugins {
+    id "com.android.application"
+}
+
+// The website this app opens. Change here if the domain ever changes.
+def twaHost = "ohstuffing.com"
+def twaUrl = "https://" + twaHost + "/"
+
+android {
+    namespace "com.ohstuffing.app"
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "com.ohstuffing.app"
+        minSdk 24
+        targetSdk 36
+        // Raise versionCode by 1 for every upload to Google Play.
+        versionCode 1
+        versionName "1.0.0"
+
+        manifestPlaceholders = [hostName: twaHost, launchUrl: twaUrl]
+        resValue "string", "app_name", "Oh Stuffing!"
+        resValue "string", "launcher_name", "Oh Stuffing"
+        resValue "string", "launch_url", twaUrl
+        resValue "string", "asset_statements",
+                "[{\\\"relation\\\": [\\\"delegate_permission/common.handle_all_urls\\\"], \\\"target\\\": {\\\"namespace\\\": \\\"web\\\", \\\"site\\\": \\\"https://" + twaHost + "\\\"}}]"
+        resValue "color", "colorPrimary", "#3F6B4A"
+        resValue "color", "navigationColor", "#FBF7F0"
+        resValue "color", "backgroundColor", "#FBF7F0"
+    }
+
+    // Signing comes from keystore.properties (kept out of git). See android/README.md.
+    def ksFile = rootProject.file("keystore.properties")
+    if (ksFile.exists()) {
+        def ks = new Properties()
+        ksFile.withInputStream { ks.load(it) }
+        signingConfigs {
+            release {
+                storeFile rootProject.file(ks["storeFile"])
+                storePassword ks["storePassword"]
+                keyAlias ks["keyAlias"]
+                keyPassword ks["keyPassword"]
+            }
+        }
+        buildTypes.release.signingConfig signingConfigs.release
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.8.0"
+}
