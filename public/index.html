@@ -396,6 +396,7 @@
     border:1.5px solid var(--border); border-radius:14px; overflow:hidden; background:var(--surface);
   }
   .recipe-import-card img{ width:100%; height:160px; object-fit:cover; display:block; background:var(--surface-2); }
+  .recipe-import-card img[hidden]{ display:none; }
   .recipe-import-card-body{ padding:12px; }
   .recipe-import-ings, .recipe-import-steps{
     list-style:none; margin:0; padding:0; max-height:200px; overflow:auto;
@@ -1460,23 +1461,36 @@
 
 <dialog id="recipeImportDialog">
   <div class="dialog-inner" style="max-width:480px;">
-    <h2>Import recipe from link</h2>
-    <p class="hint" style="margin:0 0 12px;">Paste any recipe link (Google, TikTok, Instagram, YouTube, food blog)…</p>
+    <h2>Import a recipe</h2>
+    <p class="hint" style="margin:0 0 12px;">Paste a recipe link from a food blog or recipe site, or a link or comment copied from Facebook, Instagram or TikTok.</p>
+    <details class="hint" id="recipeImportSocialTips" style="margin:0 0 12px;">
+      <summary style="cursor:pointer;color:var(--accent-2);">Found it on Facebook? Here's how</summary>
+      <ol style="margin:8px 0 0;padding-left:20px;">
+        <li><b>Link in the comments:</b> tap the link to open the recipe, then copy its address (or tap Share → Oh Stuffing) and paste it here.</li>
+        <li><b>Recipe in the picture or video:</b> take a screenshot of the ingredients, then tap <b>Import from a screenshot</b> below.</li>
+        <li><b>Recipe in the post text:</b> copy the text and tap “paste the recipe text” after you try the link.</li>
+      </ol>
+    </details>
 
     <div id="recipeImportInputStep">
       <label for="recipeImportUrl" style="display:block;font-size:.82rem;color:var(--muted);margin-bottom:5px;">Recipe link</label>
-      <input type="url" id="recipeImportUrl" placeholder="https://…" autocomplete="off" inputmode="url" style="width:100%;padding:12px;border-radius:10px;border:1.5px solid var(--border);background:var(--surface);color:var(--ink);font-size:1rem;box-sizing:border-box;">
+      <input type="text" id="recipeImportUrl" placeholder="https://…" autocomplete="off" inputmode="url" style="width:100%;padding:12px;border-radius:10px;border:1.5px solid var(--border);background:var(--surface);color:var(--ink);font-size:1rem;box-sizing:border-box;">
       <button type="button" class="dialog-close" id="recipeImportSubmit" style="margin-top:12px;background:var(--accent);color:var(--accent-ink);border-color:var(--accent);display:flex;align-items:center;justify-content:center;gap:8px;">
         <span class="import-spinner" id="recipeImportSpinner" hidden aria-hidden="true"></span>
         <span id="recipeImportSubmitLabel">Import Recipe</span>
       </button>
-      <button type="button" class="hint" id="recipeImportNeedPaste" hidden style="display:none;margin-top:10px;padding:0;border:none;background:transparent;color:var(--accent-2);text-align:left;cursor:pointer;font:inherit;text-decoration:underline;text-underline-offset:2px;">Couldn't load this link automatically. Tap here to paste the recipe text or caption directly.</button>
+      <button type="button" class="hint" id="recipeImportNeedPaste" hidden style="display:none;margin-top:10px;padding:0;border:none;background:transparent;color:var(--accent-2);text-align:left;cursor:pointer;font:inherit;text-decoration:underline;text-underline-offset:2px;">Tap here to paste the recipe text or caption instead.</button>
       <div id="recipeImportPasteWrap" hidden style="margin-top:12px;">
         <label for="recipeImportPaste" style="display:block;font-size:.82rem;color:var(--muted);margin-bottom:5px;">Paste recipe text or social caption</label>
         <textarea id="recipeImportPaste" rows="6" placeholder="Paste the caption or full recipe text here…" style="width:100%;padding:12px;border-radius:10px;border:1.5px solid var(--border);background:var(--surface);color:var(--ink);font-size:1rem;box-sizing:border-box;"></textarea>
         <button type="button" class="chip-btn" id="recipeImportPasteSubmit" style="margin-top:8px;width:100%;justify-content:center;">Read pasted text</button>
       </div>
       <div class="hint" id="recipeImportStatus" style="margin-top:8px;" role="status"></div>
+      <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+        <input type="file" id="recipeImportShotInput" accept="image/*" multiple hidden>
+        <button type="button" class="chip-btn" id="recipeImportShotBtn" style="width:100%;justify-content:center;padding:12px 14px;">📷 Import from a screenshot</button>
+        <div class="hint" style="margin-top:6px;">For recipes shown in a post's picture or video. Pick up to 3 screenshots. Uses Photo AI (Pro).</div>
+      </div>
     </div>
 
     <div id="recipeImportPreview" hidden>
@@ -1496,8 +1510,9 @@
         <ol class="recipe-import-steps" id="recipeImportSteps"></ol>
       </div>
       <div class="hint" id="recipeImportPreviewStatus" style="margin-top:8px;" role="status"></div>
-      <button type="button" class="dialog-close" id="recipeImportSaveVault" style="margin-top:12px;background:var(--accent);color:var(--accent-ink);border-color:var(--accent);">Save to Recipe Vault</button>
-      <button type="button" class="dialog-close" id="recipeImportAddList" style="margin-top:8px;">Add Ingredients to Shopping List</button>
+      <button type="button" class="dialog-close" id="recipeImportSaveAndAdd" style="margin-top:12px;background:var(--accent);color:var(--accent-ink);border-color:var(--accent);">🛒 Save recipe &amp; add ingredients to my list</button>
+      <button type="button" class="dialog-close" id="recipeImportSaveVault" style="margin-top:8px;background:var(--surface);color:var(--ink);border:1.5px solid var(--border);">Only save to Recipe Vault</button>
+      <button type="button" class="dialog-close" id="recipeImportAddList" style="margin-top:8px;background:var(--surface);color:var(--ink);border:1.5px solid var(--border);">Only add ingredients to my list</button>
       <button type="button" class="chip-btn" id="recipeImportTryAnother" style="margin-top:8px;width:100%;justify-content:center;">Try another link</button>
     </div>
 
@@ -7080,7 +7095,9 @@
         }
         return;
       }
-      showImportedPreview(out.data.recipe);
+      var imported = out.data.recipe;
+      if(imported && !imported.sourceUrl && payload.url && /^https?:\/\//i.test(payload.url)) imported.sourceUrl = payload.url;
+      showImportedPreview(imported);
     }).catch(function(){
       setImportLoading(false);
       if(recipeImportStatus){
@@ -7128,30 +7145,65 @@
       });
     });
   }
+  function saveImportedToVault(){
+    if(!importedRecipeDraft) return false;
+    var text = formatImportedVaultText(importedRecipeDraft);
+    if(!importedRecipeDraft.title || !text){
+      if(recipeImportPreviewStatus) recipeImportPreviewStatus.textContent = "That recipe is missing a title or ingredients.";
+      return false;
+    }
+    state.recipes.push({
+      id: "r"+Date.now()+Math.random().toString(16).slice(2),
+      title: importedRecipeDraft.title,
+      servings: importedRecipeDraft.servings || 4,
+      text: text,
+      sourceUrl: importedRecipeDraft.sourceUrl || "",
+      image: importedRecipeDraft.image || "",
+      ingredients: importedRecipeDraft.ingredients || [],
+      instructions: importedRecipeDraft.instructions || [],
+      prepTime: importedRecipeDraft.prepTime || "",
+      cookTime: importedRecipeDraft.cookTime || ""
+    });
+    saveState();
+    renderRecipeList();
+    return true;
+  }
+  function addImportedToList(){
+    if(!importedRecipeDraft) return 0;
+    var ings = selectedImportedIngredients();
+    if(!ings.length){
+      if(recipeImportPreviewStatus) recipeImportPreviewStatus.textContent = "Check at least one ingredient to add.";
+      return 0;
+    }
+    // Existing auto-categorizer path — do not bypass classify/addItems.
+    addItems(ings.join("\n"), importedRecipeDraft.title, { silent: true });
+    return ings.length;
+  }
+  function ingredientCount(n){ return n + " ingredient" + (n === 1 ? "" : "s"); }
+
+  var recipeImportSaveAndAdd = document.getElementById("recipeImportSaveAndAdd");
+  if(recipeImportSaveAndAdd){
+    recipeImportSaveAndAdd.addEventListener("click", function(){
+      if(!importedRecipeDraft) return;
+      if(!selectedImportedIngredients().length){
+        if(recipeImportPreviewStatus) recipeImportPreviewStatus.textContent = "Check at least one ingredient to add.";
+        return;
+      }
+      if(!saveImportedToVault()) return;
+      var added = addImportedToList();
+      if(recipeImportPreviewStatus){
+        recipeImportPreviewStatus.textContent = "Saved to your Recipe Vault and added " + ingredientCount(added) + " to your list.";
+      }
+      setTimeout(function(){
+        if(recipeImportDialog) recipeImportDialog.close();
+      }, 1200);
+    });
+  }
   var recipeImportSaveVault = document.getElementById("recipeImportSaveVault");
   if(recipeImportSaveVault){
     recipeImportSaveVault.addEventListener("click", function(){
-      if(!importedRecipeDraft) return;
-      var text = formatImportedVaultText(importedRecipeDraft);
-      if(!importedRecipeDraft.title || !text){
-        if(recipeImportPreviewStatus) recipeImportPreviewStatus.textContent = "That recipe is missing a title or ingredients.";
-        return;
-      }
-      state.recipes.push({
-        id: "r"+Date.now()+Math.random().toString(16).slice(2),
-        title: importedRecipeDraft.title,
-        servings: importedRecipeDraft.servings || 4,
-        text: text,
-        sourceUrl: importedRecipeDraft.sourceUrl || "",
-        image: importedRecipeDraft.image || "",
-        ingredients: importedRecipeDraft.ingredients || [],
-        instructions: importedRecipeDraft.instructions || [],
-        prepTime: importedRecipeDraft.prepTime || "",
-        cookTime: importedRecipeDraft.cookTime || ""
-      });
-      saveState();
+      if(!saveImportedToVault()) return;
       if(recipeImportPreviewStatus) recipeImportPreviewStatus.textContent = "Saved to your Recipe Vault.";
-      renderRecipeList();
       setTimeout(function(){
         if(recipeImportDialog) recipeImportDialog.close();
         if(recipeDialog) recipeDialog.showModal();
@@ -7161,19 +7213,110 @@
   var recipeImportAddList = document.getElementById("recipeImportAddList");
   if(recipeImportAddList){
     recipeImportAddList.addEventListener("click", function(){
-      if(!importedRecipeDraft) return;
-      var ings = selectedImportedIngredients();
-      if(!ings.length){
-        if(recipeImportPreviewStatus) recipeImportPreviewStatus.textContent = "Check at least one ingredient to add.";
-        return;
-      }
-      // Existing auto-categorizer path — do not bypass classify/addItems.
-      addItems(ings.join("\n"), importedRecipeDraft.title, { silent: true });
-      if(recipeImportPreviewStatus){
-        recipeImportPreviewStatus.textContent = "Added " + ings.length + " ingredient" + (ings.length === 1 ? "" : "s") + " to your list.";
+      var added = addImportedToList();
+      if(added && recipeImportPreviewStatus){
+        recipeImportPreviewStatus.textContent = "Added " + ingredientCount(added) + " to your list.";
       }
     });
   }
+
+  // Screenshot of a social post (recipe shown in the picture or video) → same preview.
+  var recipeImportShotInput = document.getElementById("recipeImportShotInput");
+  var recipeImportShotBtn = document.getElementById("recipeImportShotBtn");
+  function importRecipeFromScreenshots(files){
+    files = Array.prototype.slice.call(files || [], 0, 3);
+    if(!files.length) return;
+    if(!hasVisionAI()){
+      if(recipeImportStatus) recipeImportStatus.textContent = needApiKeyMessage();
+      return;
+    }
+    if(recipeImportStatus) recipeImportStatus.textContent = "Reading your screenshot" + (files.length > 1 ? "s" : "") + "…";
+    if(recipeImportShotBtn) recipeImportShotBtn.disabled = true;
+    setImportLoading(true);
+    aiJson(
+      "These are screenshots of a recipe from a social media post (Facebook, Instagram, TikTok) — a photo, a video frame, or the post text. " +
+      "Read the recipe across all screenshots. Reply with ONLY a JSON object shaped like " +
+      "{\"title\": string, \"servings\": string, \"ingredients\": [string], \"instructions\": [string]}, " +
+      "with one ingredient per entry including its amount (e.g. \"2 cups flour\"). Ignore likes, comments and buttons. " +
+      "If no ingredients are visible, reply {\"ingredients\": []}.",
+      { images: files, modelTier: "default" }
+    ).then(function(data){
+      var ingredients = (data && Array.isArray(data.ingredients) ? data.ingredients : [])
+        .map(function(x){ return String(x || "").trim(); }).filter(Boolean).slice(0, 60);
+      if(!ingredients.length){
+        if(recipeImportStatus) recipeImportStatus.textContent = "Couldn't spot ingredients in that screenshot. Try one where the ingredient list is on screen.";
+        return;
+      }
+      if(recipeImportStatus) recipeImportStatus.textContent = "";
+      showImportedPreview({
+        title: String(data.title || "").trim().slice(0, 160) || "Recipe from screenshot",
+        servings: data.servings ? String(data.servings).slice(0, 40) : "",
+        ingredients: ingredients,
+        instructions: (Array.isArray(data.instructions) ? data.instructions : [])
+          .map(function(x){ return String(x || "").trim(); }).filter(Boolean).slice(0, 60)
+      });
+    }).catch(function(e){
+      if(recipeImportStatus) recipeImportStatus.textContent = sampleErrorMessage(e && e.code, e && e.message);
+    }).finally(function(){
+      setImportLoading(false);
+      if(recipeImportShotBtn) recipeImportShotBtn.disabled = false;
+      if(recipeImportShotInput) recipeImportShotInput.value = "";
+    });
+  }
+  if(recipeImportShotBtn && recipeImportShotInput){
+    recipeImportShotBtn.addEventListener("click", function(){ recipeImportShotInput.click(); });
+    recipeImportShotInput.addEventListener("change", function(){
+      importRecipeFromScreenshots(recipeImportShotInput.files);
+    });
+  }
+
+  // Shared from another app (phone Share menu → Oh Stuffing). The service worker
+  // keeps what was shared in a cache and sends us to /?share-target=1.
+  function consumeSharedRecipe(){
+    var params;
+    try{ params = new URLSearchParams(window.location.search); }catch(e){ return; }
+    if(!params.has("share-target")) return;
+    var fallbackText = [params.get("title"), params.get("text"), params.get("url")].filter(Boolean).join(" ");
+    ["share-target", "title", "text", "url"].forEach(function(k){ params.delete(k); });
+    var qs = params.toString();
+    try{ window.history.replaceState({}, "", window.location.pathname + (qs ? "?" + qs : "") + window.location.hash); }catch(e){}
+
+    var fromCache = (window.caches && caches.open) ? caches.open("oh-stuffing-share").then(function(cache){
+      return cache.match("/shared/meta").then(function(metaRes){
+        if(!metaRes) return { text: "", files: [] };
+        return metaRes.json().then(function(meta){
+          var reads = (meta.files || []).map(function(f, i){
+            return cache.match("/shared/file-" + i).then(function(r){
+              return r ? r.blob().then(function(b){ return new File([b], f.name || ("shared-" + i), { type: f.type || b.type }); }) : null;
+            });
+          });
+          return Promise.all(reads).then(function(files){
+            return Promise.all(["/shared/meta"].concat((meta.files || []).map(function(_, i){ return "/shared/file-" + i; })).map(function(k){ return cache.delete(k); }))
+              .then(function(){ return { text: meta.text || "", files: files.filter(Boolean) }; });
+          });
+        });
+      });
+    }).catch(function(){ return { text: "", files: [] }; }) : Promise.resolve({ text: "", files: [] });
+
+    fromCache.then(function(shared){
+      var text = (shared.text || fallbackText || "").trim();
+      openRecipeImport();
+      if(shared.files.length){
+        importRecipeFromScreenshots(shared.files);
+        return;
+      }
+      if(!text) return;
+      if(/https?:\/\//i.test(text)){
+        if(recipeImportUrl) recipeImportUrl.value = text;
+        callImportRecipe({ url: text });
+      } else {
+        if(recipeImportPasteWrap) recipeImportPasteWrap.hidden = false;
+        if(recipeImportPaste) recipeImportPaste.value = text;
+        if(text.length >= 20) callImportRecipe({ pasteText: text });
+      }
+    });
+  }
+  setTimeout(consumeSharedRecipe, 300);
   var recipeImportTryAnother = document.getElementById("recipeImportTryAnother");
   if(recipeImportTryAnother){
     recipeImportTryAnother.addEventListener("click", function(){

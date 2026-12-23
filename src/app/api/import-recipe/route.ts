@@ -5,6 +5,7 @@ import {
   htmlToText,
   publicHttpUrl,
 } from "@/lib/public-fetch";
+import { isSocialHost, linksInText, socialCaption, unwrapSocialLink } from "@/lib/social-links";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -21,7 +22,11 @@ type ImportedRecipe = {
   prepTime?: string;
   cookTime?: string;
   image?: string;
+  sourceUrl?: string;
 };
+
+const SOCIAL_MESSAGE =
+  "Facebook and other social apps don't let us read their posts. If the recipe link is in the comments, open it and paste that website's link here. If the recipe is in the picture, take a screenshot and tap \"Import from a screenshot\" below.";
 
 const PASTE_MESSAGE =
   "Couldn't load this link automatically. Tap here to paste the recipe text or caption directly.";
@@ -179,6 +184,55 @@ async function recipeFromAi(request: Request, text: string): Promise<ImportedRec
   }
 }
 
+async function loadPage(url: URL): Promise<string | null> {
+  try {
+    const res = await fetchPublicPage(url, {
+      timeoutMs: FETCH_TIMEOUT_MS,
+      userAgent: "Mozilla/5.0 (compatible; OhStuffingRecipeImport/1.0)",
+    });
+    if (!res.ok) return null;
+    return await res.text();
+  } catch {
+    return null;
+  }
+}
+
+/** A recipe website: structured data first, then (Pro) AI over the page text. */
+async function recipeFromSite(request: Request, url: URL): Promise<ImportedRecipe | null> {
+  const html = await loadPage(url);
+  if (!html) return null;
+  const recipe = recipeFromJsonLd(html) || (await recipeFromAi(request, htmlToText(html)));
+  return recipe ? { ...recipe, sourceUrl: url.toString() } : null;
+}
+
+/** Follow the first recipe-site link found in a caption or pasted comment. */
+async function recipeFromLinks(request: Request, text: string): Promise<ImportedRecipe | null> {
+  for (const link of linksInText(text).filter((url) => !isSocialHost(url)).slice(0, 2)) {
+    const recipe = await recipeFromSite(request, link);
+    if (recipe) return recipe;
+  }
+  return null;
+}
+
+/**
+ * A social post: most block apps, but public posts often share their caption
+ * in meta tags. The caption may hold the recipe, or a link to it.
+ */
+async function recipeFromSocialPost(request: Request, url: URL): Promise<ImportedRecipe | null> {
+  const html = await loadPage(url);
+  if (!html) return null;
+  const fromJsonLd = recipeFromJsonLd(html);
+  if (fromJsonLd) return { ...fromJsonLd, sourceUrl: url.toString() };
+  const caption = socialCaption(html);
+  if (!caption.text) return null;
+  const fromLink = await recipeFromLinks(request, caption.text);
+  if (fromLink) return fromLink;
+  const captionText = [caption.title, caption.text].filter(Boolean).join("\n");
+  const fromCaption = recipeFromHeadings(captionText) || (await recipeFromAi(request, captionText));
+  if (!fromCaption) return null;
+  return { ...fromCaption, image: fromCaption.image || caption.image, sourceUrl: url.toString() };
+}
+
 export async function POST(request: Request) {
   let body: { url?: unknown; pasteText?: unknown };
   try {
@@ -189,31 +243,29 @@ export async function POST(request: Request) {
 
   const pasteText = typeof body.pasteText === "string" ? body.pasteText.trim().slice(0, MAX_PASTE) : "";
   if (pasteText) {
-    const recipe = recipeFromHeadings(pasteText) || (await recipeFromAi(request, pasteText));
+    const recipe =
+      recipeFromHeadings(pasteText) ||
+      (await recipeFromLinks(request, pasteText)) ||
+      (await recipeFromAi(request, pasteText));
     if (recipe) return NextResponse.json({ recipe });
     return needsPaste(
       "Couldn't find the ingredients. Add a line that says \"Ingredients\" above them (and \"Instructions\" above the steps), then try again."
     );
   }
 
-  const rawUrl = typeof body.url === "string" ? body.url : "";
-  const url = publicHttpUrl(rawUrl);
+  // Accept a bare link, or a copied comment / share text that contains one.
+  const rawUrl = typeof body.url === "string" ? body.url.trim().slice(0, 4000) : "";
+  const direct = publicHttpUrl(rawUrl);
+  const url = direct ? unwrapSocialLink(direct) : linksInText(rawUrl)[0];
   if (!url) return needsPaste("That link doesn't look usable. Paste the recipe text instead.", 400);
 
-  let html = "";
-  try {
-    const res = await fetchPublicPage(url, {
-      timeoutMs: FETCH_TIMEOUT_MS,
-      userAgent: "Mozilla/5.0 (compatible; OhStuffingRecipeImport/1.0)",
-    });
-    if (!res.ok) return needsPaste();
-    html = await res.text();
-  } catch {
-    return needsPaste();
+  if (isSocialHost(url)) {
+    const recipe = await recipeFromSocialPost(request, url);
+    if (recipe) return NextResponse.json({ recipe });
+    return needsPaste(SOCIAL_MESSAGE);
   }
 
-  const recipe =
-    recipeFromJsonLd(html) || (await recipeFromAi(request, htmlToText(html)));
+  const recipe = await recipeFromSite(request, url);
   if (recipe) return NextResponse.json({ recipe });
   return needsPaste();
 }
