@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.ohstuffing.app",
+      "sha256_cert_fingerprints": [
+        "4F:9D:A4:F9:57:D7:D9:5F:72:46:4E:61:CA:47:E5:E1:00:2F:6B:1B:CA:D2:DB:AA:EB:18:98:BC:4D:15:C8:63"
+      ]
+    }
+  }
+]
