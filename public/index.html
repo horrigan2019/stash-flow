@@ -274,6 +274,17 @@
   }
   .aisle-btn:hover{ background:var(--surface-2); color:var(--ink); }
   body.shopping-mode .aisle-btn{ height:44px; font-size:.95rem; }
+  /* Phones: a list row's buttons are wider than the screen, which cut off 🔁 and ✕.
+     Put the name and ✕ on the first line and the other controls on a second line. */
+  @media (max-width: 560px){
+    body:not(.shopping-mode):not(.list-mode) ul.items li{ flex-wrap:wrap; row-gap:4px; }
+    body:not(.shopping-mode):not(.list-mode) ul.items li > .item-text{ flex:1 1 calc(100% - 96px); min-width:0; }
+    body:not(.shopping-mode):not(.list-mode) ul.items li > .move-btn:last-child{ order:1; }
+    body:not(.shopping-mode):not(.list-mode) ul.items li > .qty-stepper{ order:2; margin-left:32px; }
+    body:not(.shopping-mode):not(.list-mode) ul.items li > .aisle-btn,
+    body:not(.shopping-mode):not(.list-mode) ul.items li > .move-list-btn,
+    body:not(.shopping-mode):not(.list-mode) ul.items li > .move-btn:not(:last-child){ order:3; }
+  }
   .move-list-targets{ display:flex; flex-direction:column; gap:8px; margin:12px 0 4px; }
   .move-list-targets button{
     width:100%; text-align:left; padding:14px 14px; border-radius:12px;
