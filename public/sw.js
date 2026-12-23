@@ -1,5 +1,5 @@
 /* Oh Stuffing — minimal offline shell cache. Never intercepts /api/* (vision stays network-only). */
-const CACHE = "oh-stuffing-shell-v56";
+const CACHE = "oh-stuffing-shell-v57";
 const SHARE_CACHE = "oh-stuffing-share";
 const SHELL = [
   "/",
@@ -60,6 +60,25 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   // Vision / API must always hit the network (and POST is already skipped above).
   if (url.pathname.startsWith("/api/")) return;
+
+  // The app page itself: always try the network first, so a new version shows
+  // the first time the app is opened after an update. Cache is the offline fallback.
+  if (req.mode === "navigate" || url.pathname === "/" || url.pathname === "/index.html") {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((cache) => cache.put(url.pathname === "/index.html" ? "/index.html" : "/", copy));
+          }
+          return res;
+        })
+        .catch(() =>
+          caches.match(url.pathname === "/index.html" ? "/index.html" : "/").then((cached) => cached || caches.match("/index.html"))
+        )
+    );
+    return;
+  }
 
   event.respondWith(
     caches.match(req).then((cached) => {
