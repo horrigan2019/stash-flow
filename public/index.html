@@ -1121,7 +1121,7 @@
       <button class="chip-btn" id="installAppBtn" type="button" hidden style="margin-top:8px;">📲 Install app</button>
     </div>
     <button class="dialog-close" id="closeSettings" type="button">Done</button>
-    <div class="hint" id="appVersionLabel" style="text-align:center;margin-top:12px;opacity:.7;">App version 2026-12-23c</div>
+    <div class="hint" id="appVersionLabel" style="text-align:center;margin-top:12px;opacity:.7;">App version 2026-12-23d</div>
   </div>
 </dialog>
 
@@ -6071,7 +6071,7 @@
         denied.code = accessSession.authenticated ? "subscription_required" : "auth_required";
         return Promise.reject(denied);
       }
-      var model = opts.modelTier === "quick" ? "claude-haiku-4-5" : "claude-sonnet-4-5";
+      var model = opts.modelTier === "quick" ? "claude-haiku-4-5" : "claude-sonnet-5-6";
       var buildContent = opts.images && opts.images.length
         ? Promise.all(opts.images.map(fileToAnthropicImage)).then(function(imgs){
             var parts = imgs.map(function(img){
