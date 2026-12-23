@@ -1,5 +1,6 @@
 /* Oh Stuffing — minimal offline shell cache. Never intercepts /api/* (vision stays network-only). */
-const CACHE = "oh-stuffing-shell-v55";
+const CACHE = "oh-stuffing-shell-v56";
+const SHARE_CACHE = "oh-stuffing-share";
 const SHELL = [
   "/",
   "/index.html",
@@ -19,13 +20,40 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k !== CACHE && k !== SHARE_CACHE).map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
 
+/**
+ * Phone Share menu → Oh Stuffing (manifest share_target). Keep what was shared
+ * (a link, caption text or screenshots) for the page, then open the app.
+ */
+async function receiveShare(request) {
+  const cache = await caches.open(SHARE_CACHE);
+  try {
+    const form = await request.formData();
+    const text = ["title", "text", "url"].map((k) => form.get(k)).filter((v) => typeof v === "string" && v).join(" ");
+    const files = form.getAll("images").filter((f) => f && typeof f === "object" && f.size).slice(0, 3);
+    await Promise.all(files.map((f, i) => cache.put(`/shared/file-${i}`, new Response(f, { headers: { "content-type": f.type || "image/jpeg" } }))));
+    await cache.put(
+      "/shared/meta",
+      new Response(JSON.stringify({ text, files: files.map((f) => ({ name: f.name, type: f.type })) }), {
+        headers: { "content-type": "application/json" },
+      })
+    );
+  } catch (e) {
+    /* open the app anyway */
+  }
+  return Response.redirect("/?share-target=1", 303);
+}
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
+  if (req.method === "POST" && new URL(req.url).pathname === "/share-target") {
+    event.respondWith(receiveShare(req));
+    return;
+  }
   if (req.method !== "GET") return;
 
   const url = new URL(req.url);
