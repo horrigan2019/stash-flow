@@ -1120,8 +1120,13 @@
       </div>
       <button class="chip-btn" id="installAppBtn" type="button" hidden style="margin-top:8px;">📲 Install app</button>
     </div>
+    <div class="field-row" id="appUpdateRow">
+      <label>App updates</label>
+      <div class="hint" id="appUpdateHint" style="margin-top:4px;">Get the newest version of Oh Stuffing. Your lists, recipes and sign-in stay just as they are.</div>
+      <button class="chip-btn" id="appUpdateBtn" type="button" style="margin-top:8px;">🔄 Check for updates</button>
+    </div>
     <button class="dialog-close" id="closeSettings" type="button">Done</button>
-    <div class="hint" id="appVersionLabel" style="text-align:center;margin-top:12px;opacity:.7;">App version 2026-12-23d</div>
+    <div class="hint" id="appVersionLabel" style="text-align:center;margin-top:12px;opacity:.7;">App version 2026-12-23e</div>
   </div>
 </dialog>
 
@@ -8772,6 +8777,109 @@
     if(installAppBtn) installAppBtn.hidden = true;
     if(installHint) installHint.textContent = "You're using the installed Oh Stuffing! app.";
   }
+
+  // ---------- In-app update ----------
+  // The running version is the "App version" line in Settings. To check for a
+  // newer one, fetch the live page (skipping every cache) and read its line.
+  // Updating clears only the saved app-page copy and reloads; lists live in
+  // localStorage and sign-in in cookies, which are never touched.
+  var appVersionLabel = document.getElementById("appVersionLabel");
+  var appUpdateBtn = document.getElementById("appUpdateBtn");
+  var appUpdateHint = document.getElementById("appUpdateHint");
+  var VERSION_RE = /App version ([^<]+)</;
+  var runningVersion = appVersionLabel ? appVersionLabel.textContent.replace(/^App version\s*/, "").trim() : "";
+  var newerVersion = "";
+  var lastUpdateCheck = 0;
+  var updateBanner = null;
+
+  function fetchLiveVersion(){
+    return fetch("/?update-check=" + Date.now(), { cache: "no-store", credentials: "same-origin" })
+      .then(function(res){ return res.ok ? res.text() : ""; })
+      .then(function(html){ var m = html.match(VERSION_RE); return m ? m[1].trim() : ""; })
+      .catch(function(){ return ""; });
+  }
+
+  function showUpdateBanner(){
+    if(updateBanner) return;
+    updateBanner = document.createElement("div");
+    updateBanner.setAttribute("role", "status");
+    updateBanner.style.cssText = "position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:9999;display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:var(--accent);color:var(--accent-ink);box-shadow:0 6px 24px rgba(0,0,0,.25);font-size:15px;";
+    var text = document.createElement("span");
+    text.style.flex = "1";
+    text.textContent = "A new version of Oh Stuffing is ready.";
+    var go = document.createElement("button");
+    go.type = "button";
+    go.textContent = "Update";
+    go.style.cssText = "border:0;border-radius:10px;padding:8px 14px;font-weight:700;font-size:15px;background:var(--accent-ink);color:var(--accent);cursor:pointer;";
+    go.addEventListener("click", function(){ go.disabled = true; go.textContent = "Updating…"; applyAppUpdate(); });
+    var later = document.createElement("button");
+    later.type = "button";
+    later.textContent = "Later";
+    later.setAttribute("aria-label", "Update later");
+    later.style.cssText = "border:0;background:transparent;color:inherit;font-size:14px;opacity:.85;cursor:pointer;padding:8px 4px;";
+    later.addEventListener("click", function(){ if(updateBanner){ updateBanner.remove(); updateBanner = null; } });
+    updateBanner.appendChild(text);
+    updateBanner.appendChild(go);
+    updateBanner.appendChild(later);
+    document.body.appendChild(updateBanner);
+  }
+
+  function markUpdateReady(version){
+    newerVersion = version;
+    if(appUpdateBtn) appUpdateBtn.textContent = "⬇️ Update now";
+    if(appUpdateHint) appUpdateHint.textContent = "Version " + version + " is ready. Tap Update now. Your lists, recipes and sign-in stay just as they are.";
+  }
+
+  function checkForAppUpdate(quiet){
+    lastUpdateCheck = Date.now();
+    return fetchLiveVersion().then(function(live){
+      if(live && runningVersion && live !== runningVersion){
+        markUpdateReady(live);
+        if(quiet) showUpdateBanner();
+        return true;
+      }
+      return false;
+    });
+  }
+
+  function applyAppUpdate(){
+    try{ saveState(); }catch(e){}
+    var steps = [];
+    if("serviceWorker" in navigator){
+      steps.push(navigator.serviceWorker.getRegistration().then(function(reg){ return reg && reg.update(); }).catch(function(){}));
+    }
+    if(window.caches){
+      steps.push(caches.keys().then(function(keys){
+        return Promise.all(keys.filter(function(k){ return k.indexOf("oh-stuffing-shell") === 0; }).map(function(k){ return caches.delete(k); }));
+      }).catch(function(){}));
+    }
+    Promise.all(steps).then(function(){ window.location.reload(); }, function(){ window.location.reload(); });
+  }
+
+  if(appUpdateBtn){
+    appUpdateBtn.addEventListener("click", function(){
+      if(newerVersion){ appUpdateBtn.disabled = true; appUpdateBtn.textContent = "Updating…"; applyAppUpdate(); return; }
+      appUpdateBtn.disabled = true;
+      appUpdateBtn.textContent = "Checking…";
+      checkForAppUpdate(false).then(function(found){
+        appUpdateBtn.disabled = false;
+        if(found) return;
+        appUpdateBtn.textContent = "🔄 Check for updates";
+        if(appUpdateHint){
+          appUpdateHint.textContent = navigator.onLine === false
+            ? "You're offline. Connect to the internet and try again."
+            : "You're on the newest version (" + runningVersion + ").";
+        }
+      });
+    });
+  }
+
+  // Check quietly a few seconds after opening, and when the app comes back to
+  // the screen (at most every 30 minutes), so people see "Update" on their own.
+  window.addEventListener("load", function(){ setTimeout(function(){ checkForAppUpdate(true); }, 4000); });
+  document.addEventListener("visibilitychange", function(){
+    if(document.visibilityState === "visible" && Date.now() - lastUpdateCheck > 30 * 60 * 1000) checkForAppUpdate(true);
+  });
 
   if("serviceWorker" in navigator){
     window.addEventListener("load", function(){

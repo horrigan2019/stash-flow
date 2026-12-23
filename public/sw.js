@@ -1,5 +1,5 @@
 /* Oh Stuffing — minimal offline shell cache. Never intercepts /api/* (vision stays network-only). */
-const CACHE = "oh-stuffing-shell-v57";
+const CACHE = "oh-stuffing-shell-v58";
 const SHARE_CACHE = "oh-stuffing-share";
 const SHELL = [
   "/",
