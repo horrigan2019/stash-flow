@@ -553,6 +553,24 @@
     pantryArea.appendChild(el("div", { className: "ks-hint", text: "Checks a product against your daily limits and avoid list." }));
   }
 
+  // Home-screen button: opens the tracker and shows today's progress.
+  var homeBtn = document.getElementById("nutritionHomeBtn");
+  var homeSub = document.getElementById("nutritionHomeSub");
+  function paintHome(){
+    if(!homeSub) return;
+    var t = K.tracked();
+    var entries = K.logsFor(K.dateKey());
+    if(!entries.length){ homeSub.textContent = "Scan a label or log what you ate"; return; }
+    var totals = K.sumValues(entries.map(function(e){ return e.values; }));
+    var first = t[0];
+    homeSub.textContent = "Today: " + entries.length + " logged" + (first ? " · " + K.fmt(totals[first.key] || 0) + (first.goal ? " of " + K.fmt(first.goal) : "") + " " + first.unit + " " + (first.key === "calories" ? "" : first.label) : "");
+  }
+  if(homeBtn) homeBtn.addEventListener("click", open);
+  K.on("kitchen:logs-changed", paintHome);
+  K.on("kitchen:goals-changed", paintHome);
+  document.addEventListener("visibilitychange", function(){ if(document.visibilityState === "visible") paintHome(); });
+  paintHome();
+
   var btn = document.getElementById("nutritionTrackerBtn");
   if(btn) btn.addEventListener("click", open);
 })();
