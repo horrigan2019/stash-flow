@@ -1126,7 +1126,7 @@
       <button class="chip-btn" id="appUpdateBtn" type="button" style="margin-top:8px;">🔄 Check for updates</button>
     </div>
     <button class="dialog-close" id="closeSettings" type="button">Done</button>
-    <div class="hint" id="appVersionLabel" style="text-align:center;margin-top:12px;opacity:.7;">App version 2026-12-23e</div>
+    <div class="hint" id="appVersionLabel" style="text-align:center;margin-top:12px;opacity:.7;">App version 2026-12-23f</div>
   </div>
 </dialog>
 
@@ -1748,48 +1748,30 @@
   function bumpFreeScan(){
     try{ localStorage.setItem(FREE_SCAN_KEY, String(freeScansUsed() + 1)); } catch(e){}
   }
-  var BETA_STORAGE_KEY = "oh_stuffing_beta_tester";
-  var BETA_QUERY_VALUE = "tester2026";
-  var BETA_CODE = "OHSTUFFINGBETA";
-  var betaToastPending = false;
+  // Tester codes are checked on the server (/api/beta/redeem) and saved on the
+  // account, so Pro follows the login to every device. Nothing secret lives here.
+  try{ localStorage.removeItem("oh_stuffing_beta_tester"); } catch(e){}
 
   function isBetaTester(){
-    try{ return localStorage.getItem(BETA_STORAGE_KEY) === "true"; }
-    catch(e){ return false; }
+    return !!(accessSession && accessSession.betaTester);
   }
-  function markBetaTester(){
-    try{ localStorage.setItem(BETA_STORAGE_KEY, "true"); } catch(e){}
-    accessSession.isPro = true;
+  function betaUntilLabel(){
+    var iso = accessSession && accessSession.betaProUntil;
+    var d = iso ? new Date(iso) : null;
+    if(!d || isNaN(d.getTime())) return "";
+    try{ return d.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" }); }
+    catch(e){ return d.toDateString(); }
   }
   function showBetaToast(message){
     var toast = document.getElementById("betaToast");
     if(!toast) return;
-    toast.textContent = message || "Welcome Beta Tester! All Pro features unlocked.";
+    toast.textContent = message || "Welcome, beta tester! All Pro features unlocked.";
     toast.hidden = false;
     setTimeout(function(){ toast.hidden = true; }, 4500);
   }
-  function consumeBetaLink(){
-    var params;
-    try{ params = new URLSearchParams(window.location.search); }
-    catch(e){ params = null; }
-    var fromLink = !!(params && params.get("beta") === BETA_QUERY_VALUE);
-    if(fromLink){
-      markBetaTester();
-      params.delete("beta");
-      var qs = params.toString();
-      var next = window.location.pathname + (qs ? "?" + qs : "") + window.location.hash;
-      try{ window.history.replaceState({}, "", next); } catch(e){}
-      betaToastPending = true;
-    } else if(isBetaTester()){
-      accessSession.isPro = true;
-    }
-  }
-  function applyBetaToSession(){
-    if(isBetaTester()) accessSession.isPro = true;
-  }
 
   function hasProAccess(){
-    return !!(isBetaTester() || accessSession.subscribed || accessSession.isPro);
+    return !!(accessSession.subscribed || accessSession.isPro);
   }
   function updateTrialCta(){
     var cta = document.getElementById("startTrialCta");
@@ -1814,7 +1796,7 @@
     var gate = document.getElementById("accessGate");
     var subscribed = hasProAccess();
     // Freemium: never lock the whole app. Gate is an upgrade overlay only.
-    // loginGateHold keeps the sign-in form open for testers, who already count as Pro.
+    // loginGateHold keeps the sign-in form open even when the account already has Pro.
     if(loginGateHold){
       if(gate) gate.hidden = false;
       document.body.classList.remove("gated");
@@ -1850,17 +1832,13 @@
 
     var chip = document.getElementById("accountChip");
     var chipEmail = document.getElementById("accountChipEmail");
-    var showChip = accessSession.authenticated || isBetaTester();
+    var showChip = !!accessSession.authenticated;
     if(chip) chip.hidden = !showChip;
-    if(chipEmail){
-      if(accessSession.authenticated) chipEmail.textContent = accessSession.email || "";
-      else if(isBetaTester()) chipEmail.textContent = "Beta tester";
-      else chipEmail.textContent = "";
-    }
+    if(chipEmail) chipEmail.textContent = accessSession.authenticated ? (accessSession.email || "") : "";
     var manageSubBtnEl = document.getElementById("manageSubBtn");
     var accountAuthBtnEl = document.getElementById("accountAuthBtn");
     if(manageSubBtnEl){
-      if(isBetaTester() && !accessSession.subscribed){
+      if(isBetaTester()){
         manageSubBtnEl.textContent = "Account";
       } else if(subscribed){
         manageSubBtnEl.textContent = accessSession.mockPayments ? "Account" : "Manage";
@@ -1868,13 +1846,10 @@
         manageSubBtnEl.textContent = "Upgrade";
       }
     }
-    var betaTesterAccount = isBetaTester() && !accessSession.subscribed;
-    if(accountAuthBtnEl){
-      accountAuthBtnEl.hidden = !betaTesterAccount;
-      accountAuthBtnEl.textContent = "Log in";
-    }
+    // Testers sign in like everyone else now, so the chip needs no extra buttons.
+    if(accountAuthBtnEl) accountAuthBtnEl.hidden = true;
     var accountLogoutBtnEl = document.getElementById("accountLogoutBtn");
-    if(accountLogoutBtnEl) accountLogoutBtnEl.hidden = !betaTesterAccount;
+    if(accountLogoutBtnEl) accountLogoutBtnEl.hidden = true;
 
     var hint = document.getElementById("accountSettingsHint");
     var manageBtn = document.getElementById("settingsManageBtn");
@@ -1882,10 +1857,10 @@
     var logoutBtn = document.getElementById("settingsLogoutBtn");
     var openGate = document.getElementById("settingsOpenGateBtn");
     if(hint){
-      if(isBetaTester() && !accessSession.subscribed){
-        hint.textContent = accessSession.authenticated
-          ? ((accessSession.email || "Signed in") + " · Beta tester · All Pro features unlocked. No payment needed.")
-          : "Beta tester · All Pro features unlocked. No payment needed. Log in when you want to check an account.";
+      if(isBetaTester()){
+        var until = betaUntilLabel();
+        hint.textContent = (accessSession.email || "Signed in") + " · Beta tester · Pro is free" +
+          (until ? " until " + until : "") + ". No card needed, and nothing is charged when it ends.";
       } else if(subscribed){
         hint.textContent = (accessSession.email || "Signed in") + " · Pro unlocked · " +
           (accessSession.isInTrial
@@ -1898,17 +1873,12 @@
         hint.textContent = "Free list features work without an account. Sign up to try Pro free for 7 days ($1.99/wk or $39.99/yr after).";
       }
     }
-    if(manageBtn) manageBtn.hidden = !(accessSession.subscribed && !accessSession.mockPayments);
+    if(manageBtn) manageBtn.hidden = !(accessSession.subscribed && !accessSession.mockPayments) || isBetaTester();
     if(mockCancel) mockCancel.hidden = !(subscribed && accessSession.mockPayments);
-    if(logoutBtn) logoutBtn.hidden = !(accessSession.authenticated || (isBetaTester() && !accessSession.subscribed));
+    if(logoutBtn) logoutBtn.hidden = !accessSession.authenticated;
     if(openGate){
-      if(isBetaTester() && !accessSession.subscribed){
-        openGate.hidden = false;
-        openGate.textContent = "Log in";
-      } else {
-        openGate.hidden = subscribed;
-        openGate.textContent = accessSession.authenticated ? "Upgrade to Pro" : "Sign up / Start free trial";
-      }
+      openGate.hidden = subscribed;
+      openGate.textContent = accessSession.authenticated ? "Upgrade to Pro" : "Sign up / Start free trial";
     }
     updateTrialCta();
   }
@@ -1931,7 +1901,7 @@
     setAuthMode("login");
     setMsg(document.getElementById("checkoutMsg"), "", null);
     setMsg(document.getElementById("authMsg"),
-      "Log in to check this account. Your tester unlock stays on this phone.", null);
+      "Log in to your account.", null);
     var email = document.getElementById("authEmail");
     if(email) email.focus();
   }
@@ -1972,7 +1942,6 @@
       var res = await fetch("/api/auth/session", { credentials: "same-origin" });
       if(!res.ok) throw new Error("Could not check sign-in status.");
       accessSession = await res.json();
-      applyBetaToSession();
       applyAccessUI();
       return accessSession;
     } catch(err){
@@ -2009,7 +1978,6 @@
 
   async function startCheckout(plan){
     if(isBetaTester()){
-      applyBetaToSession();
       applyAccessUI();
       closeUpgradeGate();
       return;
@@ -2064,11 +2032,8 @@
    * shows an email. Mock → Settings; Stripe → Customer Portal; unpaid → Upgrade.
    */
   async function openAccountOrManage(){
-    if(isBetaTester()){
-      openAccountSettings();
-    }
     await refreshSession();
-    if(isBetaTester() && !accessSession.subscribed){
+    if(isBetaTester()){
       openAccountSettings();
       return;
     }
@@ -2089,7 +2054,7 @@
 
   async function openPortal(){
     await refreshSession();
-    if(isBetaTester() && !accessSession.subscribed){
+    if(isBetaTester()){
       openAccountSettings();
       return;
     }
@@ -2143,13 +2108,8 @@
       isInTrial: false, trialDaysRemaining: 0, plan: null,
       mockPayments: accessSession.mockPayments, storeBackend: accessSession.storeBackend
     };
-    applyBetaToSession();
     applyAccessUI();
-    var note = isBetaTester()
-      ? (wasIn ? "Logged out. Tester unlock is still on this phone." : "You're not signed in. Tester unlock is still on this phone.")
-      : "Logged out.";
-    setMsg(document.getElementById("authMsg"), note, "ok");
-    if(isBetaTester()) showBetaToast(note);
+    setMsg(document.getElementById("authMsg"), wasIn ? "Logged out." : "You're not signed in.", "ok");
   }
 
   // Wire auth UI once DOM pieces exist
@@ -2204,7 +2164,6 @@
           var data = await res.json().catch(function(){ return {}; });
           if(!res.ok) throw new Error(data.error || "Something went wrong.");
           accessSession = data.session || accessSession;
-          applyBetaToSession();
           loginGateHold = false;
           applyAccessUI();
           setMsg(msg, hasProAccess() ? "Welcome back — Pro unlocked!" : "Account ready — start a 7-day Pro trial, or continue free.", "ok");
@@ -2214,7 +2173,7 @@
           } else if(synced === "loaded"){
             showBetaToast("Signed in. Your saved lists are on this phone.");
           } else if(isBetaTester()){
-            showBetaToast("Signed in" + (accessSession.email ? " as " + accessSession.email : "") + ". Tester unlock stays on this phone.");
+            showBetaToast("Signed in" + (accessSession.email ? " as " + accessSession.email : "") + ". Your tester Pro year is on this account.");
           }
           if(authPassword){
             authPassword.value = "";
@@ -2242,17 +2201,42 @@
       });
     }
     if(betaCodeForm){
-      betaCodeForm.addEventListener("submit", function(e){
+      betaCodeForm.addEventListener("submit", async function(e){
         e.preventDefault();
-        var code = (betaCodeInput && betaCodeInput.value || "").replace(/\s+/g, "").toUpperCase();
-        if(code !== BETA_CODE){
-          setMsg(betaCodeMsg, "That code didn't match. Check it and try again.", "error");
+        var code = (betaCodeInput && betaCodeInput.value || "").trim();
+        if(!code){
+          setMsg(betaCodeMsg, "Enter your tester code.", "error");
           return;
         }
-        markBetaTester();
-        applyAccessUI();
-        closeUpgradeGate();
-        showBetaToast();
+        if(!accessSession.authenticated){
+          setMsg(betaCodeMsg, "Create your account or log in above first, then enter your code. Pro stays with that login on every device.", "error");
+          return;
+        }
+        var btn = betaCodeForm.querySelector("button[type=submit]");
+        if(btn) btn.disabled = true;
+        setMsg(betaCodeMsg, "Checking your code…", "loading");
+        try{
+          var res = await fetch("/api/beta/redeem", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ code: code })
+          });
+          var data = await res.json().catch(function(){ return {}; });
+          if(!res.ok) throw new Error(data.error || "Couldn't check that code. Try again.");
+          accessSession = data.session || accessSession;
+          if(betaCodeInput) betaCodeInput.value = "";
+          setMsg(betaCodeMsg, "", null);
+          applyAccessUI();
+          closeUpgradeGate();
+          var until = betaUntilLabel();
+          showBetaToast("Welcome, beta tester! Pro is free" + (until ? " until " + until : "") + ". No card needed.");
+          trackEvent("beta_code_redeemed", {});
+        } catch(err){
+          setMsg(betaCodeMsg, err && err.message ? err.message : "Couldn't check that code.", "error");
+        } finally {
+          if(btn) btn.disabled = false;
+        }
       });
     }
     if(gateLogout) gateLogout.addEventListener("click", doLogout);
@@ -2290,8 +2274,7 @@
       settingsOpenGateBtn.addEventListener("click", function(){
         var dlg = document.getElementById("settingsDialog");
         if(dlg && dlg.open) dlg.close();
-        if(isBetaTester() && !accessSession.subscribed) openLoginGate();
-        else openUpgradeGate("Pro tools");
+        openUpgradeGate("Pro tools");
       });
     }
     var accountAuthBtn = document.getElementById("accountAuthBtn");
@@ -2322,8 +2305,6 @@
     if(gateEl) gateEl.hidden = true;
     updateTrialCta();
 
-    consumeBetaLink();
-    if(betaToastPending) showBetaToast();
     refreshSession().then(function(session){
       setMsg(document.getElementById("authMsg"), "", null);
       if(session && session.authenticated) syncAccountStash();
@@ -5990,9 +5971,6 @@
     if(code === "images_unavailable") return "Photos aren't supported in this view.";
     if(code === "subscription_required") return "Pro needs a free trial or subscription — tap Upgrade ($1.99/wk or $39.99/yr after 7 days free).";
     if(code === "auth_required"){
-      if(isBetaTester()){
-        return "Tester unlock is on, but Photo AI still asked for a sign-in. Close this and try Get dinner ideas again.";
-      }
       // Don't tell a logged-in user to sign in — they need Upgrade (or a session refresh).
       if(accessSession.authenticated){
         return "Pro needs a free trial or subscription — tap Upgrade ($1.99/wk or $39.99/yr after 7 days free).";
@@ -6104,7 +6082,7 @@
             else if(res.status === 401) e.code = "session_unavailable";
             else e.code = "api_error";
             if(e.code === "subscription_required" || e.code === "auth_required"){
-              if(!isBetaTester()) requireAccess("Photo & AI");
+              requireAccess("Photo & AI");
             }
             throw e;
           }
@@ -6129,8 +6107,7 @@
           messages: [{ role: "user", content: content }]
         });
         var headers = { "content-type": "application/json" };
-        if(isBetaTester()) headers["x-beta-code"] = BETA_CODE;
-        return fetch("/api/vision", {
+            return fetch("/api/vision", {
           method: "POST",
           credentials: "same-origin",
           headers: headers,
@@ -7306,7 +7283,7 @@
       });
     }).catch(function(e){
       var code = e && e.code;
-      var needsPro = code === "subscription_required" || (code === "auth_required" && !isBetaTester());
+      var needsPro = code === "subscription_required" || code === "auth_required";
       if(needsPro){
         // anthropicMessages opened the upgrade panel, but it's hidden behind this dialog.
         var gate = document.getElementById("accessGate");
@@ -8505,7 +8482,6 @@
 
   function fetchAdLinkText(url){
     var headers = { "content-type": "application/json" };
-    if(isBetaTester()) headers["x-beta-code"] = BETA_CODE;
     return fetch("/api/ad-link", {
       method: "POST",
       credentials: "same-origin",
@@ -8634,7 +8610,6 @@
     var ids = DEPARTMENTS.map(function(d){ return d.id; }).join(", ");
     var prompt = "Classify this grocery item into exactly one aisle id (" + ids + "). Rule: Classify any edible botanical fruit, vegetable, fresh herb, or root into \"produce\" unless it is canned, frozen, dried, or heavily processed. Item: " + JSON.stringify(key) + "\nRespond with ONLY JSON like {\"dept\":\"produce\"}.";
     var headers = { "content-type": "application/json" };
-    if(isBetaTester()) headers["x-beta-code"] = BETA_CODE;
     fetch("/api/vision", {
       method: "POST",
       credentials: "same-origin",

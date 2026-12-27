@@ -2,6 +2,8 @@ import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
 import {
   getUserById,
+  hasBetaPro,
+  hasPaidPlan,
   isSubscribed,
   storeBackend,
   type SubscriptionStatus,
@@ -19,6 +21,7 @@ export type SessionPayload = {
   subscriptionStatus?: SubscriptionStatus;
   plan?: "weekly" | "yearly" | "monthly" | null;
   trialEndsAt?: string | null;
+  betaProUntil?: string | null;
 };
 
 function authSecret(): string | null {
@@ -83,6 +86,7 @@ export function createSessionToken(user: UserRecord): string {
     subscriptionStatus: user.subscriptionStatus || "none",
     plan: user.plan ?? null,
     trialEndsAt: user.trialEndsAt ?? null,
+    betaProUntil: user.betaProUntil ?? null,
   };
   return sign(payload);
 }
@@ -136,6 +140,7 @@ export async function getSessionUser(): Promise<UserRecord | null> {
     subscriptionStatus: payload.subscriptionStatus || "none",
     plan: payload.plan ?? null,
     trialEndsAt: payload.trialEndsAt ?? null,
+    betaProUntil: payload.betaProUntil ?? null,
   };
 }
 
@@ -157,6 +162,9 @@ export type PublicSession = {
   trialDaysRemaining: number;
   plan: "weekly" | "yearly" | "monthly" | null;
   subscriptionStatus: string;
+  /** Pro comes from a redeemed tester code, not a paid plan. */
+  betaTester: boolean;
+  betaProUntil: string | null;
   mockPayments: boolean;
   storeBackend: "upstash" | "memory";
 };
@@ -175,6 +183,8 @@ export function toPublicSession(
       trialDaysRemaining: 0,
       plan: null,
       subscriptionStatus: "none",
+      betaTester: false,
+      betaProUntil: null,
       mockPayments: extras.mockPayments,
       storeBackend: extras.storeBackend,
     };
@@ -190,6 +200,8 @@ export function toPublicSession(
     trialDaysRemaining: trialDaysRemaining(user),
     plan: user.plan ?? null,
     subscriptionStatus: user.subscriptionStatus,
+    betaTester: hasBetaPro(user) && !hasPaidPlan(user),
+    betaProUntil: hasBetaPro(user) ? user.betaProUntil ?? null : null,
     mockPayments: extras.mockPayments,
     storeBackend: extras.storeBackend,
   };

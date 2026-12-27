@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSessionUser, setSessionCookie, toPublicSession } from "@/lib/auth";
-import { isSubscribed, saveUser, storeBackend } from "@/lib/store";
+import { hasBetaPro, isSubscribed, saveUser, storeBackend } from "@/lib/store";
 import {
   TRIAL_DAYS,
   appBaseUrl,
@@ -46,6 +46,18 @@ export async function POST(request: Request) {
   if (!plan) {
     return NextResponse.json(
       { error: "Choose weekly ($1.99) or yearly ($39.99)." },
+      { status: 400 }
+    );
+  }
+
+  if (hasBetaPro(user)) {
+    const until = new Date(user.betaProUntil as string).toLocaleDateString("en-US", {
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+    });
+    return NextResponse.json(
+      { error: `Your tester code already gives you Pro until ${until}. No payment needed.` },
       { status: 400 }
     );
   }

@@ -24,6 +24,10 @@ export type UserRecord = {
   plan?: "weekly" | "yearly" | "monthly" | null;
   /** ISO timestamp when free trial ends (subscriptionStatus may be trialing) */
   trialEndsAt?: string | null;
+  /** ISO timestamp when a redeemed beta tester code stops giving Pro. No card, no charge. */
+  betaProUntil?: string | null;
+  /** Wrong tester codes tried today (UTC), to slow down guessing. */
+  betaCodeFailures?: { day: string; count: number } | null;
 };
 
 const USER_PREFIX = "ohstuffing:user:";
@@ -83,7 +87,15 @@ export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-export function isSubscribed(user: UserRecord | null | undefined): boolean {
+/** A beta tester code is redeemed and its free Pro year hasn't ended. */
+export function hasBetaPro(user: UserRecord | null | undefined): boolean {
+  if (!user?.betaProUntil) return false;
+  const until = Date.parse(user.betaProUntil);
+  return Number.isFinite(until) && until > Date.now();
+}
+
+/** Stripe (or mock) subscription or trial, ignoring beta tester access. */
+export function hasPaidPlan(user: UserRecord | null | undefined): boolean {
   if (!user) return false;
   if (user.subscriptionStatus === "active") return true;
   if (user.subscriptionStatus !== "trialing") return false;
@@ -92,6 +104,10 @@ export function isSubscribed(user: UserRecord | null | undefined): boolean {
     return Date.parse(user.trialEndsAt) > Date.now();
   }
   return true;
+}
+
+export function isSubscribed(user: UserRecord | null | undefined): boolean {
+  return hasBetaPro(user) || hasPaidPlan(user);
 }
 
 export async function getUserById(id: string): Promise<UserRecord | null> {

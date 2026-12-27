@@ -48,6 +48,7 @@ Set these under **Project → Settings → Environment Variables** (Production, 
 
 | Name | Notes |
 | --- | --- |
+| `BETA_TESTER_CODES` | Tester codes, comma-separated (e.g. `PUMPKIN-PIE-7Q4X`). Each one gives an account a free year of Pro with no card and no charge at the end. Checked on the server only. Remove a code to stop new redemptions; accounts that already redeemed keep their year. |
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Only if you later add Stripe.js on the client (Checkout uses server redirects today) |
 | `NEXT_PUBLIC_APP_URL` | Canonical site URL (e.g. `https://www.ohstuffing.com`) for Checkout success/cancel links |
 
