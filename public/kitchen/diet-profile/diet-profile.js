@@ -45,6 +45,7 @@
     var go = button("✨ Get 3 meal ideas", { variant: "primary", onClick: function(){ fetchIdeas(); } });
     var status = el("div", { className: "ks-status", role: "status", "aria-live": "polite" });
     var list = el("div", { className: "ks-cards" });
+    var logBtn = button("📜 View log: my saved diet & past meal ideas", { variant: "soft", onClick: function(){ openHistory(); } });
 
     body.appendChild(pickBanner);
     body.appendChild(profileDetails);
@@ -54,6 +55,7 @@
     body.appendChild(go);
     body.appendChild(status);
     body.appendChild(list);
+    body.appendChild(logBtn);
 
     d.dlg.addEventListener("close", function(){ pickTarget = null; });
     ui = { d: d, pickBanner: pickBanner, profileDetails: profileDetails, profileSummary: profileSummary, profileBody: profileBody, mealSeg: mealSeg, craving: craving, go: go, status: status, list: list };
@@ -65,11 +67,20 @@
     ui.profileSummary.textContent = "🥗 My diet & allergies: " + K.profileSummary(p);
     var box = ui.profileBody;
     box.innerHTML = "";
-    function save(){ K.saveProfile(p); ui.profileSummary.textContent = "🥗 My diet & allergies: " + K.profileSummary(p); }
+    var savedNote = el("div", { className: "ks-saved", role: "status", "aria-live": "polite" });
+    var savedTimer = null;
+    function save(){
+      K.saveProfile(p);
+      ui.profileSummary.textContent = "🥗 My diet & allergies: " + K.profileSummary(p);
+      savedNote.textContent = "✓ Saved";
+      if(savedTimer) clearTimeout(savedTimer);
+      savedTimer = setTimeout(function(){ savedNote.textContent = ""; }, 6000);
+    }
 
     box.appendChild(el("div", { className: "ks-label", text: "Specialty diet (pick any that apply)" }));
     var dietWrap = el("div", { className: "ks-pills", role: "group", "aria-label": "Diets" });
     var customDiet = el("input", { type: "text", className: "ks-input", maxlength: "160", value: p.customDiet, placeholder: "Describe your custom diet, e.g. low FODMAP, no red meat", "aria-label": "Custom diet", hidden: p.diets.indexOf("custom") === -1 });
+    customDiet.addEventListener("input", function(){ p.customDiet = customDiet.value.trim(); K.saveProfile(p); });
     customDiet.addEventListener("change", function(){ p.customDiet = customDiet.value.trim(); save(); });
     function paintDiets(){
       Array.prototype.forEach.call(dietWrap.children, function(b){
@@ -109,9 +120,18 @@
     box.appendChild(alWrap);
     var other = el("textarea", { className: "ks-input", rows: "2", maxlength: "300", placeholder: "e.g. mushrooms, cilantro, kiwi, nightshades", "aria-label": "Other allergies or dislikes" });
     other.value = p.other;
+    other.addEventListener("input", function(){ p.other = other.value.trim(); K.saveProfile(p); });
     other.addEventListener("change", function(){ p.other = other.value.trim(); save(); });
     box.appendChild(el("label", { className: "ks-label", text: "Other Allergies / Dislikes" }));
     box.appendChild(other);
+    var saveBtn = button("💾 Save my diet & allergies", { variant: "primary", onClick: function(){
+      p.customDiet = customDiet.value.trim();
+      p.other = other.value.trim();
+      save();
+      savedNote.textContent = "✓ Saved: " + K.profileSummary(p);
+    } });
+    box.appendChild(saveBtn);
+    box.appendChild(savedNote);
     box.appendChild(el("div", { className: "ks-hint", text: "Saved on this phone. Every meal idea follows your diet and leaves out everything above — including hidden sources in sauces and marinades. Always double-check labels for serious allergies." }));
   }
 
@@ -146,6 +166,7 @@
         avoidTitles: previous
       }).then(function(res){
         ideasByMeal[mealType] = (res.meals || []).map(function(m){ m.mealType = mealType; return m; });
+        addHistory(mealType, ideasByMeal[mealType], K.profileSummary(p));
         ui.status.textContent = "";
         ui.profileDetails.open = false;
         renderIdeas();
@@ -168,7 +189,7 @@
     ideas.forEach(function(meal){ list.appendChild(mealCard(meal)); });
   }
 
-  function mealCard(meal){
+  function mealCard(meal, onPicked){
     var t = K.tracked();
     var card = el("article", { className: "ks-card ks-meal" });
     card.appendChild(el("div", { className: "ks-meal-top" }, [
@@ -198,6 +219,7 @@
       var target = pickTarget;
       actions.appendChild(button("✓ Put on " + target.dayLabel + " " + target.slotLabel, { variant: "primary", onClick: function(){
         target.onPick(toMenuMeal(meal));
+        if(onPicked) onPicked();
         ui.d.close();
       } }));
     }
@@ -233,6 +255,52 @@
     card.appendChild(actions);
     card.appendChild(msg);
     return card;
+  }
+
+  // ---------- History ("View log") ----------
+  var HISTORY_KEY = "oh_stuffing_meal_ideas_history";
+  var MEAL_LABEL = { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snack: "Snack" };
+  function loadHistory(){
+    var h = K.read(HISTORY_KEY, []);
+    return Array.isArray(h) ? h : [];
+  }
+  function addHistory(type, meals, summary){
+    if(!meals || !meals.length) return;
+    var h = loadHistory();
+    h.unshift({ id: "h" + Date.now(), date: new Date().toISOString(), mealType: type, profile: summary, meals: meals });
+    K.write(HISTORY_KEY, h.slice(0, 30));
+  }
+  var historyUi = null;
+  function openHistory(){
+    if(!historyUi) historyUi = K.makeDialog("mealIdeasHistoryDialog", "📜 My diet & meal ideas log");
+    var body = historyUi.body;
+    body.innerHTML = "";
+    var p = K.loadProfile();
+    var saved = el("div", { className: "ks-card" }, [
+      el("h3", { className: "ks-h3", text: "My saved diet & allergies" }),
+      el("div", { text: K.profileSummary(p) }),
+      button("✏️ Change these", { variant: "soft", onClick: function(){ historyUi.close(); ui.profileDetails.open = true; renderProfile(); try{ ui.profileDetails.scrollIntoView({ block: "start" }); }catch(e){} } })
+    ]);
+    body.appendChild(saved);
+    var h = loadHistory();
+    body.appendChild(el("h3", { className: "ks-h3", text: "Past meal ideas" }));
+    if(!h.length){
+      body.appendChild(el("div", { className: "ks-hint", text: "No meal ideas yet. Ideas you get show up here so you can come back to them." }));
+    }
+    h.forEach(function(entry){
+      var when = new Date(entry.date);
+      var det = el("details", { className: "ks-details" });
+      det.appendChild(el("summary", { text: when.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) + " · " + (MEAL_LABEL[entry.mealType] || "Meal") + " · " + entry.meals.map(function(m){ return m.title; }).join(", ") }));
+      var inner = el("div", { className: "ks-settings" });
+      if(entry.profile) inner.appendChild(el("div", { className: "ks-hint", text: "Diet at the time: " + entry.profile }));
+      entry.meals.forEach(function(m){ inner.appendChild(mealCard(m, function(){ historyUi.close(); })); });
+      det.appendChild(inner);
+      body.appendChild(det);
+    });
+    if(h.length){
+      body.appendChild(button("Clear meal idea log", { variant: "quiet", onClick: function(){ K.write(HISTORY_KEY, []); openHistory(); } }));
+    }
+    historyUi.open();
   }
 
   function toMenuMeal(meal){

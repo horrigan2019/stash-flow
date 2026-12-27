@@ -144,7 +144,7 @@ Then open the home-screen icon for a full-screen Oh Stuffing! experience. Photo 
 Three tools in the ☰ menu, each in its own folder under `public/kitchen/` and talking to the main app only through `window.OhStuffingApp` (end of `public/index.html`):
 
 - **📊 Nutrition Tracker** (`nutrition/`) — pick which nutrients to track and daily goals (`oh_stuffing_nutrition_goals`), log food per day (`oh_stuffing_nutrition_logs`, keyed `YYYY-MM-DD`). Manual entry is free; **📸 Scan Food or Label** is Pro (`/api/nutrition-scan`).
-- **🥗 Meal Ideas & Diet** (`diet-profile/`) — diet and allergy profile (`oh_stuffing_diet_profile`) and 3 AI meal ideas per meal (Pro, `/api/meal-ideas`). Ingredients go through the normal aisle sorter.
+- **🥗 Meal Ideas & Diet** (`diet-profile/`) — diet and allergy profile (`oh_stuffing_diet_profile`) and 3 AI meal ideas per meal (Pro, `/api/meal-ideas`). Ingredients go through the normal aisle sorter. A 💾 Save button confirms the profile, and 📜 View log shows the saved profile plus the last 30 rounds of ideas (`oh_stuffing_meal_ideas_history`).
 - **📅 Weekly Menu** (`weekly-menu/`) — Mon–Fri or Mon–Sun plan (`oh_stuffing_weekly_menu`) filled from meal ideas, the Recipe Vault or a typed meal, with a checkbox preview before the week's ingredients go on the list. Free.
 
 ## Photo / AI (paid)
