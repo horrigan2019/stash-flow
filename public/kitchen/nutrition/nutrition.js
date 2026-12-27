@@ -390,14 +390,25 @@
   // ---------- Read a doctor / nutritionist diet sheet ----------
   function sheetSection(){
     var wrap = el("div", { className: "ks-sheet" });
-    var input = el("input", { type: "file", accept: "image/*", capture: "environment", className: "ks-file", id: "ksDietSheetPhoto" });
-    var btn = el("label", { className: "ks-btn ks-btn-soft", "for": "ksDietSheetPhoto", role: "button", tabindex: "0", text: "📄 Read my diet sheet from a photo" });
+    // No "capture" here: phones offer Take Photo, Photo Library or Files, so a saved sheet can be uploaded too.
+    var input = el("input", { type: "file", accept: "image/*", className: "ks-file", id: "ksDietSheetPhoto" });
+    var btn = el("label", { className: "ks-btn ks-btn-soft", "for": "ksDietSheetPhoto", role: "button", tabindex: "0", text: "📄 Upload or snap my diet sheet" });
+    var typeBtn = button("⌨️ Type my limits in myself", { variant: "soft", onClick: function(){
+      var first = ui.settingsBody.querySelector(".ks-goal-row input[type=number]");
+      if(first){
+        try{ first.scrollIntoView({ block: "center", behavior: "smooth" }); }catch(e){}
+        first.focus();
+      }
+      status.textContent = "Tick what to track, then type each daily amount and choose max / day or goal / day. Add foods to avoid in “Ingredients to flag on labels”.";
+    } });
     btn.addEventListener("keydown", function(ev){ if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); input.click(); } });
     var status = el("div", { className: "ks-status", role: "status", "aria-live": "polite" });
     var result = el("div");
+    wrap.appendChild(el("div", { className: "ks-label", text: "Have a diet sheet from your doctor or nutritionist?" }));
     wrap.appendChild(input);
     wrap.appendChild(btn);
-    wrap.appendChild(el("div", { className: "ks-hint", text: "Snap the sheet your doctor or nutritionist gave you. We suggest limits and ingredients to avoid; you choose what to keep. The photo is not saved anywhere." }));
+    wrap.appendChild(typeBtn);
+    wrap.appendChild(el("div", { className: "ks-hint", text: "Upload a photo or screenshot of the sheet, or take one now. We suggest limits and foods to avoid, and you choose what to keep. The photo is not saved anywhere. Or type the numbers in yourself." }));
     wrap.appendChild(status);
     wrap.appendChild(result);
     input.addEventListener("change", function(){
