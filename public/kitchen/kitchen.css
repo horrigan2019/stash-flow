@@ -1,0 +1,160 @@
+/* Oh Stuffing — Kitchen & Nutrition Suite. Uses the app's own theme variables
+   (forest green --accent, warm --accent-2, cream --surface-2) and keeps every
+   tap target at least 48px tall. Everything is scoped under .ks-* classes. */
+
+.ks-dialog{ max-width:520px; width:calc(100% - 24px); max-height:calc(100vh - 32px); max-height:calc(100dvh - 32px); overflow:auto; }
+.ks-head{
+  position:sticky; top:0; z-index:2; display:flex; align-items:center; justify-content:space-between; gap:10px;
+  padding:14px 14px 10px 18px; background:var(--surface); border-bottom:1px solid var(--border);
+}
+.ks-head h2{ font-size:1.3rem; margin:0; color:var(--accent); }
+.ks-x{
+  flex:none; width:48px; height:48px; border-radius:12px; border:1.5px solid var(--border);
+  background:var(--surface); color:var(--ink); font-size:1.1rem; cursor:pointer;
+}
+.ks-body{ padding:14px 18px 20px; display:flex; flex-direction:column; gap:10px; }
+.ks-h3{ font-size:1.05rem; margin:6px 0 2px; }
+.ks-label{ display:block; font-size:.9rem; font-weight:700; color:var(--ink); margin-top:4px; }
+.ks-hint{ color:var(--muted); font-size:.85rem; line-height:1.35; }
+.ks-inline{ display:inline; }
+.ks-status{ font-size:.92rem; color:var(--accent); min-height:0; }
+.ks-status:empty{ display:none; }
+
+/* Buttons */
+.ks-btn{
+  min-height:48px; padding:10px 16px; border-radius:14px; font-size:1rem; font-family:inherit; font-weight:600;
+  border:1.5px solid var(--border); background:var(--surface); color:var(--ink); cursor:pointer;
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; text-align:center; line-height:1.2;
+}
+.ks-btn:disabled{ opacity:.55; cursor:default; }
+.ks-btn:focus-visible, .ks-pill:focus-visible, .ks-slot-add:focus-visible, .ks-slot-meal:focus-visible, .ks-del:focus-visible, .ks-x:focus-visible{
+  outline:3px solid var(--focus); outline-offset:2px;
+}
+.ks-btn-primary{ background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+.ks-btn-soft{ background:var(--surface-2); }
+.ks-btn-quiet{ background:transparent; border-color:transparent; color:var(--muted); font-weight:500; }
+.ks-btn-left{ justify-content:flex-start; text-align:left; width:100%; }
+.ks-btn-hero{
+  width:100%; min-height:64px; font-size:1.15rem; background:var(--accent-2); color:var(--accent-2-ink);
+  border-color:var(--accent-2); box-shadow:0 4px 14px rgba(224,112,58,.25);
+}
+.ks-btn[aria-pressed="true"]{ background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+.ks-busy{ opacity:.7; pointer-events:none; }
+.ks-file{ position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; }
+.ks-row{ display:flex; gap:8px; flex-wrap:wrap; }
+.ks-row > .ks-btn{ flex:1 1 auto; }
+.ks-row-stack{ flex-direction:column; }
+.ks-sticky{ position:sticky; bottom:-20px; padding:10px 0; background:var(--surface); z-index:1; display:flex; }
+.ks-sticky > .ks-btn{ flex:1; }
+
+/* Inputs */
+.ks-input{
+  width:100%; min-height:48px; font-size:1rem; padding:10px 12px; border-radius:12px; font-family:inherit;
+  border:1.5px solid var(--border); background:var(--surface); color:var(--ink); box-sizing:border-box;
+}
+textarea.ks-input{ resize:vertical; }
+.ks-num{ width:110px; text-align:right; }
+.ks-unit-in{ width:110px; flex:none; }
+.ks-seg{ display:flex; gap:6px; }
+.ks-seg > .ks-btn{ flex:1 1 0; padding:8px; font-size:.95rem; }
+.ks-seg-wrap{ flex-wrap:wrap; }
+.ks-seg-wrap > .ks-btn{ flex:1 1 calc(50% - 6px); }
+
+/* Pills (diets, allergies, days) */
+.ks-pills{ display:flex; flex-wrap:wrap; gap:8px; }
+.ks-pill{
+  min-height:48px; padding:8px 14px; border-radius:999px; border:1.5px solid var(--border);
+  background:var(--surface); color:var(--ink); font-size:.95rem; font-family:inherit; cursor:pointer;
+}
+.ks-pill[aria-pressed="true"]{ background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+.ks-pill[aria-pressed="true"]::before{ content:"✓ "; }
+.ks-pill-allergy[aria-pressed="true"]{ background:var(--danger); border-color:var(--danger); color:#fff; }
+.ks-pill-allergy[aria-pressed="true"]::before{ content:"🚫 "; }
+
+/* Cards */
+.ks-card{ background:var(--surface-2); border:1px solid var(--border); border-radius:var(--radius); padding:14px; display:flex; flex-direction:column; gap:8px; }
+.ks-cards{ display:flex; flex-direction:column; gap:12px; }
+.ks-details{ border:1px solid var(--border); border-radius:var(--radius); background:var(--surface); }
+.ks-details > summary{ min-height:48px; padding:12px 14px; cursor:pointer; font-weight:600; display:flex; align-items:center; list-style:none; }
+.ks-details > summary::-webkit-details-marker{ display:none; }
+.ks-details > summary::after{ content:"▾"; margin-left:auto; padding-left:8px; color:var(--muted); }
+.ks-details[open] > summary::after{ content:"▴"; }
+.ks-settings{ padding:0 14px 14px; display:flex; flex-direction:column; gap:10px; }
+.ks-badges{ display:flex; flex-wrap:wrap; gap:6px; }
+.ks-badge{
+  font-size:.82rem; font-weight:700; padding:4px 10px; border-radius:999px;
+  background:var(--surface); color:var(--accent); border:1px solid var(--border);
+}
+.ks-chip{ font-size:.85rem; color:var(--muted); white-space:nowrap; }
+.ks-del{
+  flex:none; width:48px; height:48px; border:none; border-radius:12px; background:transparent;
+  color:var(--danger); font-size:1.05rem; cursor:pointer;
+}
+
+/* Nutrition tracker */
+.ks-daynav{ display:flex; align-items:center; gap:8px; }
+.ks-daynav > .ks-btn{ width:48px; padding:0; font-size:1.4rem; }
+.ks-daynav-label{ flex:1; text-align:center; font-weight:700; font-size:1.1rem; }
+.ks-conf{ font-size:.88rem; padding:6px 10px; border-radius:10px; background:var(--surface); }
+.ks-conf-low{ color:var(--danger); }
+.ks-nutrient-grid{ display:flex; flex-direction:column; gap:6px; }
+.ks-nutrient-row{ display:flex; align-items:center; gap:10px; min-height:48px; }
+.ks-nutrient-name{ flex:1; font-size:.95rem; }
+.ks-total{ min-width:74px; font-size:.85rem; color:var(--muted); }
+.ks-progress-list{ display:flex; flex-direction:column; gap:10px; }
+.ks-progress-top{ display:flex; justify-content:space-between; gap:8px; font-size:.95rem; margin-bottom:4px; }
+.ks-progress-name{ font-weight:700; }
+.ks-progress-num{ color:var(--muted); }
+.ks-bar{ height:14px; border-radius:999px; background:var(--surface-2); border:1px solid var(--border); overflow:hidden; }
+.ks-bar-fill{ height:100%; background:var(--accent); border-radius:999px; transition:width .3s ease; }
+.ks-bar-fill.ks-over{ background:var(--accent-2); }
+.ks-log{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+.ks-log-item{ display:flex; align-items:flex-start; gap:8px; padding:10px 0 10px 12px; border:1px solid var(--border); border-radius:14px; background:var(--surface); }
+.ks-log-main{ flex:1; display:flex; flex-direction:column; gap:4px; min-width:0; }
+.ks-log-name{ font-weight:700; }
+.ks-goal-row{ display:flex; align-items:center; gap:8px; min-height:52px; border-bottom:1px solid var(--border); }
+.ks-goal-name{ flex:1; display:flex; align-items:center; gap:10px; min-height:48px; cursor:pointer; font-size:1rem; }
+.ks-goal-goal{ display:flex; align-items:center; gap:6px; }
+.ks-unit{ min-width:34px; font-size:.85rem; color:var(--muted); }
+.ks-switch{ width:26px; height:26px; accent-color:var(--accent); flex:none; }
+.ks-custom-add{ align-items:center; }
+.ks-custom-add > .ks-input:first-child{ flex:1 1 140px; width:auto; }
+
+/* Meal ideas */
+.ks-pick-banner{ background:var(--accent); color:var(--accent-ink); border-radius:14px; padding:10px 14px; font-weight:600; }
+.ks-meal-top{ display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+.ks-meal-title{ font-size:1.12rem; margin:0; }
+.ks-hook{ margin:0; font-size:.95rem; }
+.ks-meal-details > summary{ min-height:48px; display:flex; align-items:center; cursor:pointer; font-weight:600; color:var(--accent); }
+.ks-ing, .ks-steps{ margin:4px 0 8px; padding-left:22px; font-size:.95rem; line-height:1.45; }
+.ks-actions{ display:flex; flex-direction:column; gap:8px; }
+.ks-actions > .ks-btn{ width:100%; }
+
+/* Weekly menu */
+.ks-week{ display:flex; flex-direction:column; gap:12px; }
+.ks-day{ gap:4px; }
+.ks-day-head{ display:flex; flex-direction:column; gap:4px; margin-bottom:4px; }
+.ks-rollup{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.ks-slot{ display:flex; align-items:center; gap:8px; min-height:52px; border-top:1px solid var(--border); }
+.ks-slot-label{ width:108px; flex:none; font-size:.92rem; color:var(--muted); }
+.ks-slot-add, .ks-slot-meal{
+  flex:1; min-height:48px; text-align:left; padding:8px 12px; border-radius:12px; font-size:.98rem; font-family:inherit; cursor:pointer;
+}
+.ks-slot-add{ border:1.5px dashed var(--border); background:transparent; color:var(--muted); }
+.ks-slot-meal{ border:1.5px solid var(--border); background:var(--surface); color:var(--ink); font-weight:600; }
+.ks-vault-list, .ks-day-pick{ display:flex; flex-direction:column; gap:8px; padding:0 14px 14px; }
+.ks-day-pick{ padding:0; }
+.ks-checklist{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; }
+.ks-check-row{ display:flex; align-items:center; gap:12px; min-height:56px; border-bottom:1px solid var(--border); cursor:pointer; }
+.ks-check-row input{ width:26px; height:26px; flex:none; accent-color:var(--accent); }
+.ks-check-text{ display:flex; flex-direction:column; gap:2px; }
+.ks-check-name{ font-size:1rem; }
+
+.ks-toast{
+  position:fixed; left:50%; transform:translateX(-50%); bottom:calc(20px + env(safe-area-inset-bottom,0px)); z-index:10000;
+  max-width:calc(100% - 32px); padding:12px 18px; border-radius:14px; background:var(--accent); color:var(--accent-ink);
+  font-size:.98rem; box-shadow:0 8px 24px rgba(0,0,0,.25);
+}
+.ks-toast[hidden]{ display:none; }
+.ks-saved{ font-weight:700; color:var(--accent); font-size:.95rem; }
+.ks-saved:empty{ display:none; }

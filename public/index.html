@@ -969,6 +969,9 @@
         <button class="chip-btn" id="uploadListBtn" type="button">📄 Upload a list</button>
         <button class="chip-btn" id="pantryBtn" type="button">📷 What's My Stock</button>
         <button class="chip-btn" id="recipeVaultBtn" type="button">📖 Recipe vault</button>
+        <button class="chip-btn" id="nutritionTrackerBtn" type="button">📊 Nutrition Tracker</button>
+        <button class="chip-btn" id="mealIdeasDietBtn" type="button">🥗 Meal Ideas &amp; Diet</button>
+        <button class="chip-btn" id="weeklyMenuBtn" type="button">📅 Weekly Menu</button>
         <button class="chip-btn" id="eventBtn" type="button">🎉 Holidays &amp; Event Plans</button>
         <button class="chip-btn" id="storeCompareBtn" type="button">🏬 Compare Stores</button>
         <button class="chip-btn" id="storeListsBtn" type="button">📋 Store Lists</button>
@@ -1126,7 +1129,7 @@
       <button class="chip-btn" id="appUpdateBtn" type="button" style="margin-top:8px;">🔄 Check for updates</button>
     </div>
     <button class="dialog-close" id="closeSettings" type="button">Done</button>
-    <div class="hint" id="appVersionLabel" style="text-align:center;margin-top:12px;opacity:.7;">App version 2026-12-23f</div>
+    <div class="hint" id="appVersionLabel" style="text-align:center;margin-top:12px;opacity:.7;">App version 2026-12-27b</div>
   </div>
 </dialog>
 
@@ -8856,6 +8859,67 @@
     if(document.visibilityState === "visible" && Date.now() - lastUpdateCheck > 30 * 60 * 1000) checkForAppUpdate(true);
   });
 
+  // ---------- Kitchen & Nutrition Suite bridge ----------
+  // The suite lives in /kitchen/ (separate files). It reaches the list, the
+  // aisle sorter, the Recipe Vault and the Pro gate only through this object.
+  window.OhStuffingApp = {
+    /** entries: [{ name, quantity?, unit? }]. Sorted into aisles by addItems. Returns how many new rows were added. */
+    addToList: function(entries, label){
+      var list = (entries || []).filter(function(e){ return e && String(e.name || "").trim(); });
+      if(!list.length) return 0;
+      var beforeIds = {};
+      state.items.forEach(function(it){ beforeIds[it.id] = true; });
+      addItems(list.map(function(e){ return String(e.name).replace(/[,\n\r]+/g, " ").trim(); }).join("\n"), label || "", { silent: true });
+      var fresh = state.items.filter(function(it){ return !beforeIds[it.id]; });
+      list.forEach(function(e){
+        var q = Number(e.quantity);
+        if(!isFinite(q) || q <= 1) return;
+        var key = canonicalItemName(String(e.name).trim()).toLowerCase();
+        var match = fresh.find(function(it){ return it.text.toLowerCase() === key; });
+        if(!match) return;
+        match.quantity = Math.min(99, Math.ceil(q));
+        match.unit = String(e.unit || "").slice(0, 12);
+        normalizeGroceryItem(match);
+      });
+      saveState();
+      render();
+      return fresh.length;
+    },
+    getRecipes: function(){
+      return JSON.parse(JSON.stringify(state.recipes || []));
+    },
+    /** recipe: { title, servings, ingredients:[string], instructions:[string], prepTime } */
+    saveRecipe: function(recipe){
+      var title = String(recipe && recipe.title || "").trim();
+      if(!title) return false;
+      var ings = (recipe.ingredients || []).map(String);
+      var steps = (recipe.instructions || []).map(String);
+      var exists = state.recipes.some(function(r){ return String(r.title).toLowerCase() === title.toLowerCase(); });
+      if(exists) return false;
+      state.recipes.push({
+        id: "r"+Date.now()+Math.random().toString(16).slice(2),
+        title: title,
+        servings: recipe.servings || 2,
+        text: "Ingredients:\n" + ings.join("\n") + (steps.length ? "\n\nSteps:\n" + steps.map(function(s, i){ return (i + 1) + ". " + s; }).join("\n") : ""),
+        ingredients: ings,
+        instructions: steps,
+        prepTime: recipe.prepTime || "",
+        cookTime: ""
+      });
+      saveState();
+      renderRecipeList();
+      return true;
+    },
+    compressImage: function(file, maxSide, quality){ return compressImageFile(file, maxSide, quality); },
+    requireAccess: function(label){ return requireAccess(label); },
+    hasProAccess: function(){ return hasProAccess(); },
+    openUpgradeGate: function(label){ openUpgradeGate(label); },
+    aiErrorMessage: function(code, message){ return sampleErrorMessage(code, message); },
+    todayStr: function(){ return todayStr(); },
+    track: function(name, props){ trackEvent(name, props); }
+  };
+  try{ document.dispatchEvent(new CustomEvent("ohstuffing:ready")); }catch(e){}
+
   if("serviceWorker" in navigator){
     window.addEventListener("load", function(){
       navigator.serviceWorker.register("/sw.js").catch(function(){ /* offline shell optional */ });
@@ -8863,5 +8927,11 @@
   }
 })();
 </script>
+<!-- Kitchen & Nutrition Suite (isolated in /kitchen/) -->
+<link rel="stylesheet" href="/kitchen/kitchen.css?v=2">
+<script src="/kitchen/shared/kitchen-core.js?v=2"></script>
+<script src="/kitchen/nutrition/nutrition.js?v=2"></script>
+<script src="/kitchen/diet-profile/diet-profile.js?v=2"></script>
+<script src="/kitchen/weekly-menu/weekly-menu.js?v=2"></script>
 </body>
 </html>
