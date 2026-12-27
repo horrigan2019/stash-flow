@@ -131,6 +131,16 @@
     var saveBtn = button("💾 Save my diet & allergies", { variant: "primary", onClick: function(){
       p.customDiet = customDiet.value.trim();
       p.other = other.value.trim();
+      // Keep an ingredient that was typed in the avoid box but not added yet.
+      var pending = box.querySelector('.ks-avoid input[aria-label="Ingredient to flag"]');
+      if(pending && pending.value.trim()){
+        var fresh = K.loadProfile();
+        var tag = pending.value.replace(/\s+/g, " ").trim().slice(0, 40);
+        if(!fresh.avoidTags.some(function(x){ return x.toLowerCase() === tag.toLowerCase(); })) fresh.avoidTags.push(tag);
+        K.saveProfile(fresh);
+        pending.value = "";
+        K.renderAvoidEditor(avoidBox, function(f){ ui.profileSummary.textContent = "🥗 My diet & allergies: " + K.profileSummary(f); });
+      }
       save();
       savedNote.textContent = "✓ Saved: " + K.profileSummary(p);
     } });
