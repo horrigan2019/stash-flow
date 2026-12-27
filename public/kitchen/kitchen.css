@@ -195,3 +195,6 @@ textarea.ks-input{ resize:vertical; }
   background:var(--surface); border-top:1px solid var(--border); box-shadow:0 -6px 16px rgba(43,38,32,.10);
 }
 .ks-save-bar > .ks-btn{ width:100%; min-height:52px; font-size:1.05rem; }
+
+/* Home-screen Nutrition Tracker button (below the list, styled like What's For Dinner). */
+.dinner-cta.nutrition-cta{ background:var(--accent-2); color:var(--accent-2-ink); margin:4px 0 24px; min-height:64px; }
