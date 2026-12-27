@@ -9,7 +9,8 @@
   and it reads no app code, storage, or API routes. Open this file in Chrome,
   Edge or Safari and press a Download button.
 
-  Every image is drawn on a canvas at the exact store size, then encoded by the
+  The phone screens are real captures of the app (screens.js, made by
+  capture-screens.mjs). Every image is drawn on a canvas at the exact store size, then encoded by the
   small PNG writer at the bottom of this file as 24-bit RGB (colour type 2), so
   the files carry no alpha channel at all.
 -->
@@ -57,6 +58,7 @@
   <div class="grid" id="grid"></div>
 </main>
 
+<script src="screens.js"></script>
 <script>
 "use strict";
 /* ===================================================================
@@ -70,15 +72,15 @@ const LOGO_SRC = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAIAAAB7
 
 const SLIDES = [
   { id:"1-aisle-sort",   eyebrow:"Smart aisle sort",   title:"Auto-Sorts Groceries by Aisle",
-    sub:"Items organize by store department so you never double back", draw: drawAisles },
+    sub:"Items organize by store department so you never double back" },
   { id:"2-fridge-dinner", eyebrow:"Fridge-to-dinner AI", title:"Turn Fridge Photos into Dinner",
-    sub:"Snap your shelves for 3 realistic, low-effort weeknight meals", draw: drawDinner },
+    sub:"Snap your shelves for 3 realistic, low-effort weeknight meals" },
   { id:"3-meal-plans",   eyebrow:"Diet, nutrition & menu", title:"Meal Plans & Nutrition, All in One",
-    sub:"Custom diets, allergy safety, and photo nutrition tracking", draw: drawWeekly },
+    sub:"Custom diets, allergy safety, and photo nutrition tracking" },
   { id:"4-countdown",    eyebrow:"Leftover countdown", title:"Never Waste Leftovers Again",
-    sub:"Countdown tracks opened jars and perishables before they spoil", draw: drawCountdown },
+    sub:"Countdown tracks opened jars and perishables before they spoil" },
   { id:"5-holiday",      eyebrow:"Holiday & event plans", title:"Spread Holiday Grocery Costs",
-    sub:"Smart timelines show what to buy early based on shelf life", draw: drawHoliday },
+    sub:"Smart timelines show what to buy early based on shelf life" },
 ];
 
 const TARGETS = [
@@ -97,7 +99,6 @@ const TARGETS = [
    =================================================================== */
 const DISPLAY = '"Fraunces", Georgia, serif';
 const BODY = '"Nunito Sans", "Helvetica Neue", Arial, sans-serif';
-const EMOJI = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
 let logoImg = null;
 
 function rr(c, x, y, w, h, r){ c.beginPath(); c.roundRect(x, y, w, h, r); }
@@ -112,18 +113,6 @@ function text(c, s, x, y, { size = 15, weight = 400, fam = BODY, color = APP.ink
 function ellipsize(c, s, max){ if (c.measureText(s).width <= max) return s;
   while (s.length > 1 && c.measureText(s + "…").width > max) s = s.slice(0, -1); return s + "…"; }
 function measure(c, s, size, weight = 400, fam = BODY){ font(c, size, weight, fam); return c.measureText(s).width; }
-function emoji(c, e, x, y, size, align = "center"){ c.font = `${size}px ${EMOJI}`; c.textAlign = align; c.textBaseline = "middle"; c.fillStyle = "#000"; c.fillText(e, x, y); }
-// A rounded pill with text; returns its width. Anchored at its left edge, vertically centred on y.
-function pill(c, label, x, y, { size = 12, weight = 700, bg = APP.surface2, fg = APP.ink, padX = 9, h = size + 10, border } = {}){
-  const w = measure(c, label, size, weight) + padX * 2;
-  fillRR(c, x, y - h / 2, w, h, h / 2, bg); if (border) strokeRR(c, x + .5, y - h / 2 + .5, w - 1, h - 1, h / 2, border);
-  text(c, label, x + w / 2, y + .5, { size, weight, color: fg, align: "center" }); return w;
-}
-function wrap(c, s, maxW, size, weight = 400, fam = BODY){
-  font(c, size, weight, fam); const words = s.split(" "); const lines = []; let cur = "";
-  for (const w of words){ const t = cur ? cur + " " + w : w; if (c.measureText(t).width > maxW && cur){ lines.push(cur); cur = w; } else cur = t; }
-  if (cur) lines.push(cur); return lines;
-}
 // Best two-line split: the break that makes the longer line as short as possible.
 function balance2(c, s, size, weight, fam){
   font(c, size, weight, fam); const words = s.split(" "); let best = null;
@@ -194,262 +183,15 @@ function drawBattery(c, x, y, s = 1){ strokeRR(c, x, y - 6 * s, 25 * s, 12 * s, 
   fillRR(c, x + 26.5 * s, y - 2 * s, 1.8 * s, 4 * s, 1, "rgba(29,27,24,.45)"); }
 
 /* ===================================================================
-   App screens (sample data only — nothing is read from the real app)
+   App screens: real captures from capture-screens.mjs (screens.js)
    =================================================================== */
-function appHeader(c, W, y, subtitle){
-  if (logoImg){ c.save(); rr(c, 20, y, 44, 44, 11); c.clip(); c.drawImage(logoImg, 20, y, 44, 44); c.restore(); }
-  text(c, "Oh Stuffing", 74, y + 15, { size: 25, weight: 700, fam: DISPLAY, color: APP.accent });
-  text(c, subtitle, 74, y + 36, { size: 12.5, color: APP.muted });
-  for (const [i, ic] of ["⚙️", "☰"].entries()){
-    const cx = W - 40 - i * 44; c.beginPath(); c.arc(cx, y + 22, 18, 0, Math.PI * 2); c.fillStyle = "#fff"; c.fill();
-    c.strokeStyle = APP.border; c.lineWidth = 1; c.stroke();
-    if (ic === "☰") text(c, ic, cx, y + 23, { size: 17, weight: 700, color: APP.ink, align: "center" }); else emoji(c, ic, cx, y + 23, 16);
-  }
-  return y + 56;
-}
-function sheetTitle(c, W, y, emo, title, sub){
-  emoji(c, emo, 34, y + 14, 24);
-  text(c, title, 54, y + 15, { size: 24, weight: 700, fam: DISPLAY, color: APP.ink });
-  if (sub) text(c, sub, 20, y + 44, { size: 13.5, color: APP.muted });
-  return y + (sub ? 64 : 40);
-}
-function card(c, x, y, w, h, r = 16){ c.save(); c.shadowColor = "rgba(43,38,32,.07)"; c.shadowBlur = 10; c.shadowOffsetY = 3;
-  fillRR(c, x, y, w, h, r, APP.surface); c.restore(); strokeRR(c, x + .5, y + .5, w - 1, h - 1, r, APP.border); }
-function checkbox(c, x, y, checked){
-  if (checked){ fillRR(c, x, y - 11, 22, 22, 6, APP.accent); c.strokeStyle = "#fff"; c.lineWidth = 2.6; c.lineCap = "round"; c.lineJoin = "round";
-    c.beginPath(); c.moveTo(x + 6, y); c.lineTo(x + 10, y + 4.5); c.lineTo(x + 16.5, y - 4.5); c.stroke(); }
-  else strokeRR(c, x + .75, y - 10.25, 20.5, 20.5, 6, "#B9AE98", 1.5);
-}
-function stepper(c, x, y, n){
-  strokeRR(c, x + .5, y - 15.5, 92, 31, 15.5, APP.border);
-  text(c, "−", x + 17, y, { size: 17, color: "#A79F90", align: "center" });
-  text(c, String(n), x + 46, y + .5, { size: 15, weight: 800, align: "center" });
-  text(c, "+", x + 75, y, { size: 18, weight: 600, align: "center" });
-}
-
-function drawAisles(c, W, H){
-  let y = appHeader(c, W, 10, "Type once. It sorts the aisles for you.");
-  let x = 20; x += pill(c, "Groceries", x, y + 14, { size: 13, bg: APP.accent, fg: "#fff", h: 30, padX: 14 }) + 8;
-  x += pill(c, "🎄 Holiday", x, y + 14, { size: 13, bg: "#fff", fg: APP.ink, border: APP.border, h: 30, padX: 12 }) + 8;
-  pill(c, "+ New list", x, y + 14, { size: 13, weight: 600, bg: APP.bg, fg: APP.muted, border: APP.border, h: 30, padX: 12 });
-  y += 40;
-  // input with the three items just typed
-  fillRR(c, 20, y, 300, 48, 14, "#fff"); strokeRR(c, 21, y + 1, 298, 46, 13, APP.accent, 2);
-  const tw = text(c, "bananas, bagels, greek yogurt", 36, y + 24, { size: 15.5, color: APP.ink, max: 266 });
-  c.fillStyle = APP.accent; c.fillRect(37 + tw, y + 13, 2, 22);
-  c.beginPath(); c.arc(W - 46, y + 24, 24, 0, Math.PI * 2); c.fillStyle = APP.accent; c.fill();
-  text(c, "+", W - 46, y + 22, { size: 30, weight: 400, color: "#fff", align: "center" });
-  y += 60;
-  fillRR(c, 20, y, W - 40, 34, 10, "#EAF2EC");
-  emoji(c, "✨", 36, y + 17, 14); text(c, "Sorted 3 items into Produce, Bakery & Dairy", 52, y + 17.5, { size: 13, weight: 700, color: APP.accent });
-  y += 46;
-
-  const AISLES = [
-    { e:"🥬", name:"Produce", items:[["Bananas","1 bunch",6,true],["Baby spinach","5 oz bag",1],["Roma tomatoes","",4],["Hass avocados","",3],["Limes","",2]] },
-    { e:"🍞", name:"Bakery", items:[["Everything bagels","",6,true],["Sourdough loaf","",1]] },
-    { e:"🧀", name:"Dairy & Eggs", items:[["Greek yogurt","32 oz tub",2,true],["Whole milk","1 gallon",1],["Sharp cheddar","",1],["Large eggs","dozen",1]] },
-    { e:"🥩", name:"Meat & Seafood", items:[["Chicken thighs","2 lb",1],["Ground turkey","",1]] },
-  ];
-  for (const a of AISLES){
-    if (y > H) break;
-    const h = 46 + a.items.length * 50 + 6; card(c, 16, y, W - 32, h);
-    c.save(); rr(c, 16, y, W - 32, 46, [16, 16, 0, 0]); c.fillStyle = APP.surface2; c.fill(); c.restore();
-    emoji(c, a.e, 40, y + 23, 20); text(c, a.name, 60, y + 24, { size: 18.5, weight: 700, fam: DISPLAY });
-    pill(c, String(a.items.length), W - 58, y + 23, { size: 12, bg: "#fff", fg: APP.muted, border: APP.border, h: 22, padX: 8 });
-    let iy = y + 46 + 25;
-    for (const [name, note, q, fresh] of a.items){
-      checkbox(c, 32, iy, false);
-      text(c, name, 64, note ? iy - 8 : iy, { size: 15.5, weight: 600, max: 150 });
-      if (note) text(c, note, 64, iy + 11, { size: 12, color: APP.muted });
-      if (fresh){ const nw = measure(c, name, 15.5, 600); pill(c, "new", 70 + nw, note ? iy - 8 : iy, { size: 10, bg: "#FDEBD3", fg: "#9A4A0B", h: 17, padX: 6 }); }
-      stepper(c, W - 152, iy, q);
-      text(c, "×", W - 42, iy, { size: 20, color: "#8F877A", align: "center" });
-      iy += 50;
-      if (iy < y + h - 20){ c.fillStyle = "#EFE8DA"; c.fillRect(30, iy - 25, W - 60, 1); }
-    }
-    y += h + 12;
-  }
-}
-
-function photoTile(c, x, y, s, top, bottom, emojis, label){
-  const g = c.createLinearGradient(x, y, x, y + s); g.addColorStop(0, top); g.addColorStop(1, bottom);
-  fillRR(c, x, y, s, s, 14, g);
-  // shelves
-  c.fillStyle = "rgba(255,255,255,.55)"; c.fillRect(x + 6, y + s * .52, s - 12, 3);
-  emojis.forEach((e, i) => emoji(c, e, x + s * (0.25 + (i % 3) * 0.25), y + (i < 3 ? s * .32 : s * .74), s * .25));
-  fillRR(c, x + 6, y + s - 24, measure(c, label, 11, 800) + 14, 18, 9, "rgba(0,0,0,.45)");
-  text(c, label, x + 13, y + s - 15, { size: 11, weight: 800, color: "#fff" });
-}
-function drawDinner(c, W, H){
-  let y = sheetTitle(c, W, 12, "🍽️", "What's For Dinner?", "From 3 photos of your fridge & pantry");
-  const s = (W - 40 - 20) / 3;
-  photoTile(c, 20, y, s, "#E8F1F3", "#CFE0E4", ["🥬","🍅","🧀","🥚","🫑","🥛"], "Fridge");
-  photoTile(c, 30 + s, y, s, "#EEF3EA", "#D8E4CF", ["🍋","🧄","🥕","🧅","🌶️","🧈"], "Crisper");
-  photoTile(c, 40 + 2 * s, y, s, "#F6EBDD", "#E8D5BC", ["🍝","🥫","🍚","🫘","🌮","🧂"], "Pantry");
-  y += s + 14;
-  text(c, "3 ideas for tonight", 20, y + 10, { size: 15, weight: 800 });
-  text(c, "Easy · under 30 min", W - 20, y + 10, { size: 12.5, color: APP.muted, align: "right" });
-  y += 26;
-  const IDEAS = [
-    { e:"🌯", bg:["#FCE3C8","#F6C894"], name:"Skillet Fajita Bowls", t:"20 min", tags:["Easy","1 pan"], uses:"Uses 7 of 9 things you have", need:["limes","sour cream"] },
-    { e:"🍝", bg:["#FBD9CF","#F2B3A2"], name:"Creamy Tomato Spinach Pasta", t:"25 min", tags:["Vegetarian","Kid-friendly"], uses:"Uses 6 of 7 things you have", need:["heavy cream"] },
-    { e:"🍗", bg:["#F7EFC6","#EBDB8F"], name:"Sheet-Pan Lemon Chicken", t:"30 min", tags:["High-protein","1 pan"], uses:"Uses everything you have", need:[] },
-  ];
-  for (const it of IDEAS){
-    const nameLines = wrap(c, it.name, W - 156, 17, 700, DISPLAY).slice(0, 2), dy = (nameLines.length - 1) * 21;
-    const h = 150 + dy; card(c, 16, y, W - 32, h);
-    const g = c.createLinearGradient(28, y + 14, 28, y + 98); g.addColorStop(0, it.bg[0]); g.addColorStop(1, it.bg[1]);
-    fillRR(c, 28, y + 14, 80, 80, 14, g); emoji(c, it.e, 68, y + 55, 44);
-    nameLines.forEach((ln, k) => text(c, ln, 120, y + 26 + k * 21, { size: 17, weight: 700, fam: DISPLAY, max: W - 156 }));
-    y += dy;
-    let bx = 120; bx += pill(c, "⏱ " + it.t, bx, y + 52, { size: 11.5, bg: "#FDEBD3", fg: "#8A4508", h: 22 }) + 6;
-    for (const tg of it.tags) bx += pill(c, tg, bx, y + 52, { size: 11.5, bg: "#E7F0E9", fg: APP.accent, h: 22 }) + 6;
-    text(c, it.uses, 120, y + 78, { size: 12.5, color: APP.muted, max: W - 156 });
-    const label = it.need.length ? `🛒 Add ${it.need.length} missing to list` : "✅ Nothing missing";
-    const bw = measure(c, label, 13, 800) + 26;
-    if (it.need.length){ const nl = wrap(c, "Still need: " + it.need.join(", "), W - 76 - bw, 13, 700);
-      nl.slice(0, 2).forEach((ln, k) => text(c, ln, 28, y + 117 + (k - (nl.length > 1 ? .5 : 0)) * 17, { size: 13, weight: 700, color: "#8A4508" })); }
-    else text(c, "You have it all", 28, y + 116, { size: 13, weight: 700, color: APP.accent });
-    fillRR(c, W - 28 - bw, y + 100, bw, 34, 17, it.need.length ? APP.accent : "#E7F0E9");
-    text(c, label, W - 28 - bw / 2, y + 117.5, { size: 13, weight: 800, color: it.need.length ? "#fff" : APP.accent, align: "center" });
-    y += h - dy + 12;
-  }
-  fillRR(c, 16, y, W - 32, 44, 14, APP.surface2);
-  text(c, "📅 Add a meal to your Weekly Menu", W / 2, y + 22, { size: 14, weight: 800, color: APP.accent, align: "center" });
-}
-
-function bar(c, x, y, w, frac, color, over){
-  fillRR(c, x, y, w, 9, 4.5, "#EFE8DA"); fillRR(c, x, y, Math.max(9, w * Math.min(frac, 1)), 9, 4.5, color);
-  if (over){ c.fillStyle = APP.ink; c.fillRect(x + w - 1, y - 3, 2, 15); }
-}
-function drawWeekly(c, W, H){
-  let y = sheetTitle(c, W, 12, "📅", "Weekly Menu", null);
-  let x = 20; x += pill(c, "Weekdays (Mon–Fri)", x, y + 12, { size: 12.5, bg: APP.accent, fg: "#fff", h: 28, padX: 12 }) + 8;
-  pill(c, "Full week", x, y + 12, { size: 12.5, bg: "#fff", fg: APP.ink, border: APP.border, h: 28, padX: 12 });
-  y += 34;
-  // diet chips
-  text(c, "Your diet", 20, y + 10, { size: 12, weight: 800, color: APP.muted });
-  x = 86; for (const [lab, bg, fg] of [["High-protein","#E7F0E9",APP.accent],["Lower sodium","#E7F0E9",APP.accent],["🥜 Peanut-free","#FDE2E2","#8E2B2B"]])
-    x += pill(c, lab, x, y + 10, { size: 11.5, bg, fg, h: 22 }) + 6;
-  y += 28;
-  const DAYS = [
-    ["Mon","🌯","Skillet Fajita Bowls","540 kcal · 38 g protein"],
-    ["Tue","🍝","Creamy Tomato Spinach Pasta","610 kcal · 22 g protein"],
-    ["Wed","🍗","Sheet-Pan Lemon Chicken","480 kcal · 42 g protein"],
-    ["Thu","🥬","Turkey Taco Lettuce Wraps","420 kcal · 35 g protein"],
-    ["Fri","🍕","Homemade Margherita Pizza","650 kcal · 26 g protein"],
-  ];
-  const ch = 14 + DAYS.length * 54 + 56; card(c, 16, y, W - 32, ch);
-  let ry = y + 34;
-  for (const [d, e, name, nut] of DAYS){
-    fillRR(c, 28, ry - 20, 46, 40, 10, d === "Mon" ? "#FDEBD3" : APP.surface2);
-    text(c, d, 51, ry + .5, { size: 13.5, weight: 800, color: d === "Mon" ? "#8A4508" : APP.ink, align: "center" });
-    emoji(c, e, 94, ry, 20);
-    text(c, name, 112, ry - 9, { size: 14.5, weight: 700, max: W - 180 });
-    text(c, "Dinner · " + nut, 112, ry + 10, { size: 11.5, color: APP.muted, max: W - 180 });
-    checkbox(c, W - 56, ry, d !== "Fri");
-    ry += 54;
-  }
-  fillRR(c, 28, ry - 16, W - 56, 40, 20, APP.accent);
-  text(c, "🛒 Add 14 ingredients to my list", W / 2, ry + 4.5, { size: 14, weight: 800, color: "#fff", align: "center" });
-  y += ch + 12;
-  // nutrition
-  const nh = 252; card(c, 16, y, W - 32, nh);
-  text(c, "Today's nutrition", 30, y + 24, { size: 17, weight: 700, fam: DISPLAY });
-  pill(c, "📷 Logged by photo", W - 30 - measure(c, "📷 Logged by photo", 11, 800) - 18, y + 24, { size: 11, bg: "#FDEBD3", fg: "#8A4508", h: 22 });
-  fillRR(c, 30, y + 44, W - 60, 46, 12, APP.bg);
-  emoji(c, "🥣", 52, y + 67, 22);
-  text(c, "Greek yogurt bowl · 18 g protein", 72, y + 60, { size: 13, weight: 700, max: W - 120 });
-  text(c, "✅ Peanut-free — safe for Ava", 72, y + 78, { size: 12, weight: 700, color: APP.accent });
-  const ROWS = [["Protein","86 / 110 g goal",86/110,APP.accent],["Sodium","1,420 / 2,300 mg max",1420/2300,"#D97706",true],
-    ["Fiber","21 / 30 g goal",21/30,APP.accent],["Added sugar","12 / 25 g max",12/25,"#D97706",true]];
-  let ny = y + 112;
-  for (const [lab, val, f, col, cap] of ROWS){
-    text(c, lab, 30, ny, { size: 13, weight: 800 }); text(c, val, W - 30, ny, { size: 12.5, color: APP.muted, align: "right" });
-    bar(c, 30, ny + 11, W - 60, f, col, cap); ny += 36;
-  }
-  y += nh + 12;
-  fillRR(c, 16, y, W - 32, 52, 14, "#FBE0DE");
-  emoji(c, "⚠️", 38, y + 26, 18);
-  text(c, "Label scan: granola bar contains peanuts", 58, y + 18, { size: 13, weight: 800, color: "#8E2B2B", max: W - 90 });
-  text(c, "Not safe for Ava · try the oat & honey one", 58, y + 36, { size: 12, color: "#8E2B2B", max: W - 90 });
-}
-
-function drawCountdown(c, W, H){
-  let y = sheetTitle(c, W, 12, "⏳", "Countdown", "Opened jars & leftovers, soonest first");
-  // flyer match strip
-  fillRR(c, 16, y, W - 32, 54, 14, "#FFF7E8"); strokeRR(c, 16.5, y + .5, W - 33, 53, 14, "#F5D9A8");
-  emoji(c, "🏷️", 38, y + 27, 20);
-  text(c, "Flyer match: 3 items on your list are on sale", 58, y + 19, { size: 13, weight: 800, color: "#8A4508", max: W - 90 });
-  text(c, "Greek yogurt $2.50 · Avocados 4 for $5 · Bagels $2.99", 58, y + 37, { size: 12, color: APP.muted, max: W - 90 });
-  y += 66;
-  let x = 20; for (const [lab, bg, fg] of [["1 use today","#FBE0DE","#9B2C2C"],["2 use soon","#FDEBD3","#8A4508"],["4 still good","#E7F0E9",APP.accent]])
-    x += pill(c, lab, x, y + 11, { size: 12, bg, fg, h: 24 }) + 8;
-  y += 30;
-  const ITEMS = [
-    ["🥣","Sour cream (opened)","Opened 9 days ago","Use today","#FBE0DE","#9B2C2C",0.06],
-    ["🌮","Taco night leftovers","Made Sunday","Good 1 more day","#FDEBD3","#8A4508",0.25],
-    ["🍗","Rotisserie chicken","Bought 2 days ago","Good 2 days","#FDEBD3","#8A4508",0.4],
-    ["🫙","Hummus (opened)","Opened 4 days ago","Good 3 days","#E7F0E9",APP.accent,0.55],
-    ["🍅","Marinara (opened jar)","Opened 1 day ago","Good 4 days","#E7F0E9",APP.accent,0.68],
-    ["🥗","Salsa (opened jar)","Opened 3 days ago","Good 8 days","#E7F0E9",APP.accent,0.8],
-    ["🥒","Dill pickles (opened)","Opened last week","Good 3 weeks","#E7F0E9",APP.accent,0.92],
-  ];
-  const ch = ITEMS.length * 86 + 8; card(c, 16, y, W - 32, ch);
-  let iy = y + 8;
-  for (const [e, name, when, status, bg, fg, frac] of ITEMS){
-    emoji(c, e, 42, iy + 24, 22);
-    text(c, name, 62, iy + 18, { size: 15, weight: 700, max: 170 });
-    text(c, when, 62, iy + 37, { size: 12, color: APP.muted });
-    const sw = measure(c, status, 12, 800) + 18;
-    pill(c, status, W - 30 - sw, iy + 20, { size: 12, bg, fg, h: 24 });
-    bar(c, 62, iy + 52, W - 248, 1 - frac, fg === APP.accent ? "#8FB79A" : fg);
-    // actions
-    pill(c, "✅ Ate it", W - 172, iy + 58, { size: 11.5, weight: 700, bg: "#fff", fg: APP.ink, border: APP.border, h: 24, padX: 8 });
-    pill(c, "🗑️ Tossed", W - 96, iy + 58, { size: 11.5, weight: 700, bg: "#fff", fg: APP.ink, border: APP.border, h: 24, padX: 8 });
-    iy += 86; if (iy < y + ch - 10){ c.fillStyle = "#EFE8DA"; c.fillRect(30, iy - 6, W - 60, 1); }
-  }
-}
-
-function drawHoliday(c, W, H){
-  let y = sheetTitle(c, W, 12, "🎄", "Christmas Dinner", "10 guests · 24 days to go");
-  // budget spread
-  card(c, 16, y, W - 32, 92);
-  text(c, "$186 spread over 4 trips", 30, y + 24, { size: 16.5, weight: 700, fam: DISPLAY });
-  text(c, "instead of one big shop", W - 30, y + 24, { size: 12, color: APP.muted, align: "right" });
-  const SPLIT = [[48,"#3F6B4A","3 wks"],[64,"#6F9A79","10 days"],[52,"#D97706","3 days"],[22,"#E9A55A","Day before"]];
-  let bx = 30; const bw = W - 60; const total = 186;
-  SPLIT.forEach(([v, col, lab], i) => { const w = bw * v / total - 3; fillRR(c, bx, y + 42, w, 16, 5, col);
-    text(c, "$" + v, bx + w / 2, y + 72, { size: 12, weight: 800, align: "center" }); bx += w + 3; });
-  y += 106;
-  const STAGES = [
-    { when:"3 weeks ahead", what:"Pantry & frozen", cost:"$48", dot:"#3F6B4A", note:"Keeps for months", items:["Stuffing mix ×2","Cranberry sauce","Canned pumpkin","Chicken stock ×3","Frozen rolls"] },
-    { when:"10 days ahead", what:"Turkey & long-keepers", cost:"$64", dot:"#6F9A79", note:"Thaw in fridge from Dec 21", items:["Turkey, 14 lb","Butter ×3","Russet potatoes","Sweet potatoes","Onions"] },
-    { when:"3 days ahead", what:"Fresh produce & dairy", cost:"$52", dot:"#D97706", note:"Good 5–7 days chilled", items:["Green beans","Celery","Heavy cream","Fresh sage & thyme"] },
-    { when:"Day before", what:"Last-minute fresh", cost:"$22", dot:"#E9A55A", note:"Best bought fresh", items:["Bakery rolls","Whipped cream","Ice"] },
-  ];
-  let prevDot = null;
-  for (const s of STAGES){
-    if (prevDot !== null){ c.fillStyle = "#DCCFB5"; c.fillRect(35, prevDot + 10, 2, y + 4 - prevDot - 10); }
-    prevDot = y + 14;
-    c.beginPath(); c.arc(36, y + 14, 8, 0, Math.PI * 2); c.fillStyle = s.dot; c.fill(); c.lineWidth = 3; c.strokeStyle = APP.bg; c.stroke();
-    text(c, s.when, 56, y + 14, { size: 15, weight: 800 });
-    text(c, s.cost, W - 20, y + 14, { size: 15, weight: 800, color: APP.accent, align: "right" });
-    text(c, s.what + " · " + s.note, 56, y + 33, { size: 12.5, color: APP.muted, max: W - 76 });
-    let cx = 56, cy = y + 58;
-    for (const it of s.items){
-      const w = measure(c, it, 12.5, 700) + 20;
-      if (cx + w > W - 16){ cx = 56; cy += 32; }
-      pill(c, it, cx, cy, { size: 12.5, bg: "#fff", fg: APP.ink, border: APP.border, h: 26, padX: 10 }); cx += w + 6;
-    }
-    y = cy + 34;
-  }
-  y += 4; card(c, 16, y, W - 32, 112);
-  emoji(c, "🔔", 38, y + 26, 18);
-  text(c, "Reminder before each trip", 58, y + 26, { size: 14.5, weight: 800 });
-  text(c, "Next: pantry run this Saturday", 58, y + 45, { size: 12.5, color: APP.muted });
-  fillRR(c, 30, y + 62, W - 60, 38, 19, APP.accent);
-  text(c, "🛒 Add 3-weeks-ahead items to my list", W / 2, y + 81.5, { size: 13.5, weight: 800, color: "#fff", align: "center" });
+const screenImgs = {};
+function screen(kind, id){
+  return (c, W, H) => {
+    const img = screenImgs[`${kind}/${id}`];
+    if (img) c.drawImage(img, 0, 0, W, H);
+    else text(c, "Run capture-screens.mjs first", W / 2, H / 2, { size: 16, weight: 700, color: APP.danger, align: "center" });
+  };
 }
 
 /* ===================================================================
@@ -502,7 +244,7 @@ function renderStoreSlide(c, t, slide){
   const scale = t.bleed ? Math.min((H - copyBottom - gap) / (dev.h * 0.78), (W * 0.74) / dev.w)
                         : Math.min((H - copyBottom - gap - bottom) / dev.h, (W * 0.80) / dev.w);
   c.save(); c.translate(W / 2 - dev.w * scale / 2, copyBottom + gap); c.scale(scale, scale);
-  drawDevice(c, t.device, slide.draw); c.restore();
+  drawDevice(c, t.device, screen(t.device, slide.id)); c.restore();
 }
 
 function renderFeatureGraphic(c, t){
@@ -512,7 +254,7 @@ function renderFeatureGraphic(c, t){
   g.addColorStop(0, "rgba(217,119,6,.16)"); g.addColorStop(1, "rgba(217,119,6,0)"); c.fillStyle = g; c.fillRect(0, 0, W, H);
   // phone, tilted, bleeding off the bottom edge
   c.save(); c.translate(700, 76); c.rotate(-0.08); const s = 0.62; c.scale(s, s);
-  drawDevice(c, "android", drawAisles); c.restore();
+  drawDevice(c, "android", screen("android", "1-aisle-sort")); c.restore();
   // logo + wordmark
   if (logoImg){ c.save(); c.shadowColor = "rgba(30,58,47,.25)"; c.shadowBlur = 18; c.shadowOffsetY = 6;
     rr(c, 72, 104, 104, 104, 26); c.fillStyle = "#3F6B4A"; c.fill(); c.restore();
@@ -608,6 +350,7 @@ async function exportAll(){
 
 async function boot(){
   logoImg = new Image(); logoImg.src = LOGO_SRC; await logoImg.decode(); $("logoImg").src = LOGO_SRC;
+  await Promise.all(Object.entries(window.OH_STUFFING_SCREENS || {}).map(async ([k, src]) => { const im = new Image(); im.src = src; await im.decode(); screenImgs[k] = im; }));
   try { await Promise.all([`700 40px "Fraunces"`, `600 40px "Fraunces"`, `400 20px "Nunito Sans"`, `600 20px "Nunito Sans"`, `700 20px "Nunito Sans"`, `800 20px "Nunito Sans"`].map(f => document.fonts.load(f)));
     await document.fonts.ready; } catch (e) { /* offline: falls back to Georgia / Arial */ }
   for (const t of TARGETS){ const b = document.createElement("button"); b.textContent = t.label; b.dataset.id = t.id; b.addEventListener("click", () => show(t)); $("tabs").appendChild(b); }

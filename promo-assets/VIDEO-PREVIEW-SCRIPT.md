@@ -20,9 +20,9 @@ One 25-second recording serves both stores. Apple gets the 25-second cut as is. 
    - If the account email or the Upgrade pill appears in the header, scroll a little so the header is off screen, or trim it in the edit. Never cover it with an overlay.
 2. **Seed the data** (about 3 minutes):
    - Clear the list. Pre-add *Roma tomatoes ×4, Baby spinach, Sourdough loaf, Whole milk* so Produce, Bakery and Dairy already exist.
-   - Have 3 fridge/pantry photos ready in the camera roll (fridge shelves, crisper, pantry).
+   - Have 3 fridge/pantry photos ready in the camera roll (fridge shelves, crisper, pantry). The app takes up to 6.
    - Weekly Menu: fill Mon–Thu with dinners; leave Fri empty so you can add one on camera. Save one or two recipes (for example a margherita pizza) to the Recipe Vault first.
-   - Countdown: start the clock on *Sour cream (opened)*, *Taco night leftovers*, *Rotisserie chicken*, *Marinara (opened jar)* and *Salsa (opened jar)* a few days ahead so they show "Use today", "Good 1 more day", "Good 2 days" and so on.
+   - Countdown: start the clock on *Sour cream (opened)*, *Taco night leftovers*, *Rotisserie chicken*, *Marinara (opened jar)* and *Salsa (opened jar)* a few days ahead so they show "Use today", "Use very soon", "Good 2 more days" and so on.
 3. **Record:** iPhone 15/16 Pro Max or the iOS Simulator (`xcrun simctl io booted recordVideo preview.mov`). On Android, use the built-in screen recorder or `adb shell screenrecord`. Do two or three takes and keep the cleanest.
 
 ## Shot list (0:00–0:25)
@@ -35,17 +35,17 @@ Caption text is optional and goes in the empty space above or below the app, nev
 | **0:01–0:04** | Tap the input. Type `bananas, bagels, greek yogurt` and tap **+**. | |
 | **0:04–0:06** | Hold while *Bananas* lands in **Produce**, *Everything bagels* in **Bakery** and *Greek yogurt* in **Dairy**. Scroll down slightly so all three aisles show. | Auto-sorts as you type |
 | **0:06–0:07** | Scroll back to the top. Tap **What's For Dinner**. | |
-| **0:07–0:09** | Pick the 3 fridge/pantry photos and confirm. | Snap your fridge |
-| **0:09–0:11** | Hold while the 3 meal cards appear (fajita bowls, tomato spinach pasta, lemon chicken). | 3 easy dinners |
+| **0:07–0:09** | Add the 3 fridge/pantry photos and tap **🍳 Get dinner ideas**. | Snap your fridge |
+| **0:09–0:11** | Hold on **What can I make?** as the ideas appear. The app suggests 4 to 6, each with *Uses*, *Still need* and the steps. Scroll slowly past the first two. | Easy dinners from your fridge |
 | **0:11–0:13** | On the first card, tap **🛒 Add 2 missing to list** and hold on the confirmation. | Missing items go to your list |
 | **0:13–0:14** | Close the sheet. Tap **📅 Weekly Menu**. | |
-| **0:14–0:16** | Weekdays view: Mon–Thu are filled. Tap **Fri**, open **📖 Pick from my Recipe Vault** and choose a saved recipe. | Plan the week |
-| **0:16–0:19** | Tap **🛒 Add … to my list** and hold on "Added N items to your list, sorted by aisle." | 1 tap to your list |
+| **0:14–0:16** | Weekdays view: Mon–Thu are filled. Under Friday tap **+ Add dinner**, open **📖 Pick from my Recipe Vault** and choose a saved recipe. | Plan the week |
+| **0:16–0:19** | Tap **🛒 Generate Shopping List for the Week**, then **🛒 Add N items to my list**, and hold on "Added N items to your list, sorted by aisle." | 1 tap to your list |
 | **0:19–0:20** | Close. Tap **⏳ Countdown**. | |
-| **0:20–0:23** | Hold on the timers. "Use today" on top, then "Good 1 more day" and "Good 2 days". Slowly scroll once. | Use it before it spoils |
+| **0:20–0:23** | Hold on the timers. "Use today" on top, then "Use very soon" and "Good 2 more days". Slowly scroll once. | Use it before it spoils |
 | **0:23–0:25** | Tap **✅ Ate it** on *Sour cream* and hold as the row clears. End on the list. | Waste less |
 
-**Apple poster frame:** 0:10 (three meal cards on screen). It's the still people see before the video plays.
+**Apple poster frame:** 0:10 (meal ideas on screen). It's the still people see before the video plays.
 
 ## Google Play cut (0:00–0:30)
 
