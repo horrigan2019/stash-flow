@@ -11,7 +11,7 @@
 
   var ui = null;
   var viewDay = K.dateKey();
-  var MULTIPLIERS = [0.5, 1, 1.5, 2];
+  var MULTIPLIERS = [0.5, 1, 1.5, 2, 3];
 
   function shiftDay(day, delta){
     var p = day.split("-");
@@ -39,6 +39,7 @@
 
     var fileInput = el("input", { type: "file", accept: "image/*", capture: "environment", className: "ks-file", id: "ksNutritionPhoto" });
     var scanBtn = el("label", { className: "ks-btn ks-btn-hero", "for": "ksNutritionPhoto", role: "button", tabindex: "0", text: "📸 Scan Food or Label" });
+    var scanHint = el("div", { className: "ks-hint", text: "For packaged food, snap the Nutrition Facts and Ingredients together if they fit in one photo." });
     scanBtn.addEventListener("keydown", function(ev){ if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); fileInput.click(); } });
     var manualBtn = button("✏️ Quick manual entry", { variant: "soft", onClick: function(){ showConfirm({ itemName: "", servingSize: "", values: {}, source: "manual" }); } });
     var status = el("div", { className: "ks-status", role: "status", "aria-live": "polite" });
@@ -52,7 +53,7 @@
     settingsDetails.appendChild(settingsBody);
 
     body.appendChild(dayNav);
-    body.appendChild(el("div", { className: "ks-row ks-row-stack" }, [fileInput, scanBtn, manualBtn]));
+    body.appendChild(el("div", { className: "ks-row ks-row-stack" }, [fileInput, scanBtn, scanHint, manualBtn]));
     body.appendChild(status);
     body.appendChild(confirmWrap);
     body.appendChild(el("h3", { className: "ks-h3", text: "Progress" }));
@@ -67,7 +68,7 @@
       if(file) scanPhoto(file);
     });
 
-    ui = { d: d, dayText: dayText, next: next, status: status, confirmWrap: confirmWrap, progress: progress, logList: logList, settingsBody: settingsBody, scanBtn: scanBtn };
+    ui = { d: d, fileInput: fileInput, dayText: dayText, next: next, status: status, confirmWrap: confirmWrap, progress: progress, logList: logList, settingsBody: settingsBody, scanBtn: scanBtn };
     K.on("kitchen:logs-changed", function(){ if(ui.d.dlg.open) render(); });
     K.on("kitchen:goals-changed", function(){ if(ui.d.dlg.open) render(); });
   }
@@ -86,15 +87,17 @@
       return compress.then(function(dataUrl){
         var m = String(dataUrl).match(/^data:(image\/(?:jpeg|webp|png));base64,(.+)$/);
         if(!m) throw Object.assign(new Error("That photo didn't work. Try a JPEG or PNG."), { code: "invalid_request_error" });
-        return K.api("/api/nutrition-scan", { image: { media_type: m[1], data: m[2] }, tracked: t });
+        return K.api("/api/nutrition-scan", { image: { media_type: m[1], data: m[2] }, tracked: t, avoid: K.avoidList() });
       }).then(function(res){
-        ui.status.textContent = res.isLabel ? "Read the label. Check the numbers, then save." : "Here's our best estimate. Adjust anything, then save.";
+        ui.status.textContent = res.isLabel ? "Read the label. Check the numbers, then log it." : "Here's our best estimate. Adjust anything, then log it.";
         showConfirm({
           itemName: res.itemName,
           servingSize: res.servingSize,
           values: res.values || {},
           confidence: res.confidence,
           isLabel: !!res.isLabel,
+          ingredientsVisible: !!res.ingredientsVisible,
+          flags: res.flags || [],
           source: "scan"
         });
         if(app) app.track("nutrition_scan_success", { isLabel: !!res.isLabel });
@@ -106,98 +109,181 @@
     });
   }
 
-  // ---------- Confirmation card ----------
+  // ---------- Scan Result Card (also used for manual entry) ----------
+  function fitStatus(draft, rows, servings){
+    var reasons = [];
+    var status = "fits";
+    if(draft.flags && draft.flags.length){
+      status = "avoid";
+      reasons.push("Contains something on your avoid list.");
+    }
+    rows.forEach(function(r){
+      if(r.mode === "limit" && r.goal > 0 && r.used + r.per * servings > r.goal){
+        if(status !== "avoid") status = "caution";
+        reasons.push("Puts you over today's " + r.label + " limit.");
+      }
+    });
+    if(draft.source === "scan" && K.avoidList().length && !draft.ingredientsVisible && !(draft.flags && draft.flags.length)){
+      if(status === "fits") status = "caution";
+      reasons.push("We couldn't see an ingredients list to check your avoid list. Snap the ingredients too, or check the package.");
+    }
+    if(draft.confidence === "low"){
+      if(status === "fits") status = "caution";
+      reasons.push("The photo was hard to read. Please check the numbers.");
+    }
+    return { status: status, reasons: reasons };
+  }
+
   function showConfirm(draft){
     var t = K.tracked();
-    var multiplier = 1;
+    var servings = 1;
     var wrap = ui.confirmWrap;
     wrap.innerHTML = "";
+    var isScan = draft.source === "scan";
     var card = el("div", { className: "ks-card ks-confirm" });
-    card.appendChild(el("h3", { className: "ks-h3", text: draft.source === "manual" ? "Add food" : "Check & save" }));
-    if(draft.confidence){
-      var conf = { high: "High confidence", medium: "Medium confidence — worth a quick check", low: "Low confidence — please check the numbers" }[draft.confidence];
-      card.appendChild(el("div", { className: "ks-conf ks-conf-" + draft.confidence, text: (draft.isLabel ? "🏷️ Label · " : "🍽️ Food photo · ") + conf }));
+    card.appendChild(el("h3", { className: "ks-h3", text: isScan ? "Scan result" : "Add food" }));
+
+    var fitBox = el("div", { className: "ks-fit", role: "status", "aria-live": "polite" });
+    if(isScan) card.appendChild(fitBox);
+
+    if(draft.flags && draft.flags.length){
+      var flagBox = el("div", { className: "ks-flags" });
+      flagBox.appendChild(el("div", { className: "ks-flags-title", text: "⚠️ Flagged ingredients" }));
+      draft.flags.forEach(function(f){
+        flagBox.appendChild(el("div", { className: "ks-flag" }, [
+          el("span", { className: "ks-flag-badge", text: "AVOID" }),
+          el("span", { className: "ks-flag-text" }, [
+            el("strong", { text: f.ingredient }),
+            f.matches ? el("span", { text: " · matches “" + f.matches + "”" }) : null,
+            el("span", { className: "ks-hint ks-block", text: f.amount })
+          ])
+        ]));
+      });
+      card.appendChild(flagBox);
     }
-    var nameIn = el("input", { type: "text", className: "ks-input", value: draft.itemName || "", placeholder: "What did you eat?", "aria-label": "Food name" });
-    var servingIn = el("input", { type: "text", className: "ks-input", value: draft.servingSize || "", placeholder: "Serving size (optional), e.g. 1 cup", "aria-label": "Serving size" });
+
+    var nameIn = el("input", { type: "text", className: "ks-input", value: draft.itemName || "", placeholder: "What is it?", "aria-label": "Food name" });
+    var servingIn = el("input", { type: "text", className: "ks-input", value: draft.servingSize || "", placeholder: "Serving size (optional), e.g. 1 cup (240 ml)", "aria-label": "Serving size" });
     card.appendChild(el("label", { className: "ks-label", text: "Food" }));
     card.appendChild(nameIn);
     card.appendChild(el("label", { className: "ks-label", text: "Serving size" }));
     card.appendChild(servingIn);
 
-    card.appendChild(el("label", { className: "ks-label", text: "How much did you have?" }));
-    var seg = el("div", { className: "ks-seg", role: "group", "aria-label": "Portion size" });
+    card.appendChild(el("label", { className: "ks-label", text: "How many servings?" }));
+    var seg = el("div", { className: "ks-seg", role: "group", "aria-label": "Servings" });
     var segBtns = MULTIPLIERS.map(function(m){
-      var b = button(m + "x", { pressed: m === 1, onClick: function(){
-        multiplier = m;
+      var b = button(String(m), { pressed: m === 1, label: m + " servings", onClick: function(){
+        servings = m;
         segBtns.forEach(function(x, i){ x.setAttribute("aria-pressed", MULTIPLIERS[i] === m ? "true" : "false"); });
-        updateTotals();
+        update();
       } });
       seg.appendChild(b);
       return b;
     });
     card.appendChild(seg);
 
-    var inputs = {};
-    var grid = el("div", { className: "ks-nutrient-grid" });
+    card.appendChild(el("div", { className: "ks-label", text: "Per serving" + (isScan && draft.isLabel ? " (from the label — tap a number to fix it)" : "") }));
+    var usedToday = K.sumValues(K.logsFor(viewDay).map(function(e){ return e.values; }));
+    var rows = [];
+    var grid = el("div", { className: "ks-allow-list" });
     if(!t.length) grid.appendChild(el("div", { className: "ks-hint", text: "You're not tracking any nutrients yet. Turn some on under “Choose what to track”." }));
     t.forEach(function(n){
       var v = draft.values && draft.values[n.key];
-      var input = el("input", { type: "number", inputmode: "decimal", min: "0", step: "any", className: "ks-input ks-num", value: v == null ? "" : String(v), "aria-label": n.label + " per serving" });
-      var total = el("span", { className: "ks-total" });
-      inputs[n.key] = { input: input, total: total, unit: n.unit };
-      input.addEventListener("input", updateTotals);
-      grid.appendChild(el("label", { className: "ks-nutrient-row" }, [
-        el("span", { className: "ks-nutrient-name", text: n.label + (n.unit ? " (" + n.unit + ")" : "") }),
-        input,
-        total
-      ]));
+      var input = el("input", { type: "number", inputmode: "decimal", min: "0", step: "any", className: "ks-input ks-num", value: v == null ? "" : String(v), placeholder: "—", "aria-label": n.label + " per serving" });
+      var math = el("div", { className: "ks-allow-math" });
+      var fill = el("div", { className: "ks-bar-fill" });
+      var usedFill = el("div", { className: "ks-bar-used" });
+      var bar = el("div", { className: "ks-bar ks-bar-stack" }, [usedFill, fill]);
+      var row = { key: n.key, label: n.label, unit: n.unit, goal: n.goal, mode: n.mode, used: usedToday[n.key] || 0, per: 0, input: input, math: math, fill: fill, usedFill: usedFill, bar: bar };
+      input.addEventListener("input", update);
+      rows.push(row);
+      var box = el("div", { className: "ks-allow" }, [
+        el("label", { className: "ks-nutrient-row" }, [
+          el("span", { className: "ks-nutrient-name", text: n.label + (n.unit ? " (" + n.unit + ")" : "") }),
+          input
+        ]),
+        math,
+        n.goal > 0 ? bar : null
+      ]);
+      row.box = box;
+      grid.appendChild(box);
     });
-    card.appendChild(el("div", { className: "ks-hint", text: "Numbers are for 1 serving. The portion button multiplies them." }));
     card.appendChild(grid);
 
-    function computed(){
-      var out = {};
-      Object.keys(inputs).forEach(function(k){
-        var n = parseFloat(inputs[k].input.value);
-        if(isFinite(n) && n >= 0) out[k] = Math.round(n * multiplier * 10) / 10;
+    function update(){
+      rows.forEach(function(r){
+        var n = parseFloat(r.input.value);
+        r.per = isFinite(n) && n >= 0 ? n : 0;
+        var has = r.input.value !== "" && isFinite(n);
+        var add = r.per * servings;
+        var total = r.used + add;
+        var u = r.unit ? " " + r.unit : "";
+        var line = "Today " + K.fmt(r.used) + " + this " + (has ? K.fmt(add) : "—") + " = " + K.fmt(total) + u;
+        var over = false;
+        if(r.goal > 0){
+          if(r.mode === "limit"){
+            var left = r.goal - total;
+            over = left < 0;
+            line += over ? " · ⚠️ " + K.fmt(-left) + u + " over your " + K.fmt(r.goal) + u + " limit" : " · " + K.fmt(left) + u + " left today";
+          } else {
+            var togo = r.goal - total;
+            line += togo > 0 ? " · " + K.fmt(togo) + u + " to reach your goal" : " · ✓ goal reached";
+          }
+          r.usedFill.style.width = Math.min(100, r.used / r.goal * 100) + "%";
+          r.fill.style.width = Math.max(0, Math.min(100, total / r.goal * 100) - Math.min(100, r.used / r.goal * 100)) + "%";
+          r.fill.className = "ks-bar-fill" + (over ? " ks-over" : "");
+        }
+        if(!has && isScan) line = "Not listed on the label. Type it in if you know it.";
+        r.math.textContent = line;
+        r.box.classList.toggle("ks-allow-over", over);
       });
-      return out;
+      if(isScan){
+        var fit = fitStatus(draft, rows, servings);
+        var label = { fits: "✅ Fits your rules", caution: "⚠️ Caution", avoid: "⛔ Avoid — matches your avoid list" }[fit.status];
+        fitBox.className = "ks-fit ks-fit-" + fit.status;
+        fitBox.innerHTML = "";
+        fitBox.appendChild(el("div", { className: "ks-fit-title", text: label }));
+        fit.reasons.forEach(function(r){ fitBox.appendChild(el("div", { className: "ks-fit-reason", text: r })); });
+      }
     }
-    function updateTotals(){
-      var c = computed();
-      Object.keys(inputs).forEach(function(k){
-        inputs[k].total.textContent = multiplier === 1 || c[k] == null ? "" : "= " + K.fmt(c[k]) + " " + inputs[k].unit;
-      });
-    }
-    updateTotals();
+    update();
 
-    var msg = el("div", { className: "ks-status" });
-    var save = button("✅ Save to " + dayLabel(viewDay), { variant: "primary", onClick: function(){
+    if(isScan) card.appendChild(el("div", { className: "ks-safety", text: "AI-read estimate — please verify physical packaging for severe allergies or medical diets." }));
+
+    var msg = el("div", { className: "ks-status", role: "status", "aria-live": "polite" });
+    var save = button("✅ Log " + "serving to " + dayLabel(viewDay) + "'s total", { variant: "primary", onClick: function(){
       var name = nameIn.value.trim();
       if(!name){ msg.textContent = "Add a name for this food."; nameIn.focus(); return; }
-      var base = {};
-      Object.keys(inputs).forEach(function(k){
-        var n = parseFloat(inputs[k].input.value);
-        if(isFinite(n) && n >= 0) base[k] = n;
+      var base = {}, values = {};
+      rows.forEach(function(r){
+        if(r.input.value === "" || !isFinite(parseFloat(r.input.value))) return;
+        base[r.key] = r.per;
+        values[r.key] = Math.round(r.per * servings * 10) / 10;
       });
       K.addLog(viewDay, {
         itemName: name.slice(0, 80),
         servingSize: servingIn.value.trim().slice(0, 60),
-        multiplier: multiplier,
+        multiplier: servings,
         perServing: base,
-        values: computed(),
+        values: values,
+        flagged: (draft.flags || []).map(function(f){ return f.ingredient; }).slice(0, 10),
         source: draft.source || "manual"
       });
       wrap.innerHTML = "";
-      ui.status.textContent = "Saved “" + name + "”.";
+      ui.status.textContent = "Logged “" + name + "” (" + servings + " serving" + (servings === 1 ? "" : "s") + ").";
+    } });
+    var pantry = button("🧺 Save to Pantry", { variant: "soft", onClick: function(){
+      var name = nameIn.value.trim();
+      if(!name){ msg.textContent = "Add a name first."; nameIn.focus(); return; }
+      var app = K.app();
+      if(app && app.saveToPantry(name)) msg.textContent = "Saved “" + name + "” to What's My Stock.";
     } });
     var cancel = button("Cancel", { variant: "quiet", onClick: function(){ wrap.innerHTML = ""; ui.status.textContent = ""; } });
     card.appendChild(msg);
-    card.appendChild(el("div", { className: "ks-row" }, [save, cancel]));
+    card.appendChild(el("div", { className: "ks-actions" }, [save, pantry, cancel]));
     wrap.appendChild(card);
     setTimeout(function(){
-      try{ card.scrollIntoView({ block: "nearest", behavior: "smooth" }); }catch(e){}
+      try{ card.scrollIntoView({ block: "start", behavior: "smooth" }); }catch(e){}
       if(!nameIn.value) nameIn.focus();
     }, 30);
   }
@@ -219,14 +305,14 @@
     t.forEach(function(n){
       var have = totals[n.key] || 0;
       var pct = n.goal > 0 ? Math.min(100, Math.round(have / n.goal * 100)) : 0;
-      var over = n.goal > 0 && have > n.goal;
+      var over = n.mode === "limit" && n.goal > 0 && have > n.goal;
       var bar = el("div", { className: "ks-bar", role: "progressbar", "aria-label": n.label, "aria-valuemin": "0", "aria-valuemax": String(n.goal || 0), "aria-valuenow": String(Math.round(have)) }, [
         el("div", { className: "ks-bar-fill" + (over ? " ks-over" : ""), style: "width:" + pct + "%" })
       ]);
       ui.progress.appendChild(el("div", { className: "ks-progress" }, [
         el("div", { className: "ks-progress-top" }, [
           el("span", { className: "ks-progress-name", text: n.label }),
-          el("span", { className: "ks-progress-num", text: K.fmt(have) + (n.goal ? " / " + K.fmt(n.goal) : "") + " " + n.unit })
+          el("span", { className: "ks-progress-num", text: K.fmt(have) + (n.goal ? " / " + K.fmt(n.goal) : "") + " " + n.unit + (n.goal ? (n.mode === "limit" ? (over ? " · over limit" : " · " + K.fmt(n.goal - have) + " left") : (have >= n.goal ? " · goal reached" : " goal")) : "") })
         ]),
         bar
       ]));
@@ -258,16 +344,22 @@
     function save(){ K.saveGoals(goals); }
     function row(label, unit, state, onRemove){
       var check = el("input", { type: "checkbox", className: "ks-switch", checked: state.on !== false, "aria-label": "Track " + label });
-      var goal = el("input", { type: "number", inputmode: "decimal", min: "0", step: "any", className: "ks-input ks-num", value: String(state.goal || ""), "aria-label": label + " daily goal" });
+      var goal = el("input", { type: "number", inputmode: "decimal", min: "0", step: "any", className: "ks-input ks-num", value: String(state.goal || ""), "aria-label": label + " daily amount" });
+      var mode = el("select", { className: "ks-input ks-mode", "aria-label": label + ": limit or goal" }, [
+        el("option", { value: "limit", text: "max / day" }),
+        el("option", { value: "goal", text: "goal / day" })
+      ]);
+      mode.value = state.mode === "goal" ? "goal" : "limit";
+      mode.addEventListener("change", function(){ state.mode = mode.value; save(); });
       check.addEventListener("change", function(){ state.on = check.checked; save(); });
       goal.addEventListener("change", function(){ var n = parseFloat(goal.value); state.goal = isFinite(n) && n > 0 ? n : 0; save(); });
       return el("div", { className: "ks-goal-row" }, [
         el("label", { className: "ks-goal-name" }, [check, el("span", { text: label })]),
-        el("span", { className: "ks-goal-goal" }, [goal, el("span", { className: "ks-unit", text: unit })]),
+        el("span", { className: "ks-goal-goal" }, [goal, el("span", { className: "ks-unit", text: unit }), mode]),
         onRemove ? el("button", { type: "button", className: "ks-del", "aria-label": "Remove " + label, text: "✕", onClick: onRemove }) : null
       ]);
     }
-    box.appendChild(el("div", { className: "ks-hint", text: "Switch on what matters to you. Only those show progress bars and appear on meal ideas." }));
+    box.appendChild(el("div", { className: "ks-hint", text: "Switch on what matters to you. “max / day” is a daily limit to stay under (like sodium); “goal / day” is a target to reach (like protein). Only these show on scans and meal ideas. Your log starts fresh each day at midnight." }));
     K.NUTRIENTS.forEach(function(n){ box.appendChild(row(n.label, n.unit, goals.nutrients[n.key])); });
     goals.custom.forEach(function(c){
       box.appendChild(row(c.label, c.unit || "", c, function(){
@@ -282,14 +374,102 @@
       var name = label.value.trim();
       if(!name){ label.focus(); return; }
       var key = "custom_" + (name.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 16) || "x") + Math.random().toString(36).slice(2, 6);
-      goals.custom.push({ key: key, label: name.slice(0, 30), unit: unit.value.trim().slice(0, 8), goal: 0, on: true });
+      goals.custom.push({ key: key, label: name.slice(0, 30), unit: unit.value.trim().slice(0, 8), goal: 0, on: true, mode: "limit" });
       save();
     } });
     box.appendChild(el("div", { className: "ks-row ks-custom-add" }, [label, unit, add]));
+
+    // Avoid list (shared with Meal Ideas & Diet) and the diet-sheet reader.
+    var avoidBox = el("div", { className: "ks-avoid" });
+    box.appendChild(avoidBox);
+    K.renderAvoidEditor(avoidBox);
+    box.appendChild(el("div", { className: "ks-hint", text: "Allergy pills (peanuts, dairy, gluten…) live in 🥗 Meal Ideas & Diet and are flagged on scans too." }));
+    box.appendChild(sheetSection());
+  }
+
+  // ---------- Read a doctor / nutritionist diet sheet ----------
+  function sheetSection(){
+    var wrap = el("div", { className: "ks-sheet" });
+    var input = el("input", { type: "file", accept: "image/*", capture: "environment", className: "ks-file", id: "ksDietSheetPhoto" });
+    var btn = el("label", { className: "ks-btn ks-btn-soft", "for": "ksDietSheetPhoto", role: "button", tabindex: "0", text: "📄 Read my diet sheet from a photo" });
+    btn.addEventListener("keydown", function(ev){ if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); input.click(); } });
+    var status = el("div", { className: "ks-status", role: "status", "aria-live": "polite" });
+    var result = el("div");
+    wrap.appendChild(input);
+    wrap.appendChild(btn);
+    wrap.appendChild(el("div", { className: "ks-hint", text: "Snap the sheet your doctor or nutritionist gave you. We suggest limits and ingredients to avoid; you choose what to keep. The photo is not saved anywhere." }));
+    wrap.appendChild(status);
+    wrap.appendChild(result);
+    input.addEventListener("change", function(){
+      var file = input.files && input.files[0];
+      input.value = "";
+      if(!file) return;
+      status.textContent = "Checking your Pro access…";
+      K.ensureAccess("Diet sheet reader").then(function(ok){
+        if(!ok){ status.textContent = "Reading a diet sheet comes with Oh Stuffing Pro. You can still type limits in above."; return; }
+        status.textContent = "Reading your sheet… this can take up to 30 seconds.";
+        var app = K.app();
+        return (app ? app.compressImage(file, 1600, 0.8) : Promise.reject(new Error("App not ready"))).then(function(dataUrl){
+          var m = String(dataUrl).match(/^data:(image\/(?:jpeg|webp|png));base64,(.+)$/);
+          if(!m) throw Object.assign(new Error("That photo didn't work. Try a JPEG or PNG."), { code: "invalid_request_error" });
+          return K.api("/api/diet-sheet", { image: { media_type: m[1], data: m[2] } });
+        }).then(function(res){
+          status.textContent = "";
+          showSheetResult(result, res);
+        });
+      }).catch(function(err){ status.textContent = K.errorText(err); });
+    });
+    return wrap;
+  }
+
+  function showSheetResult(box, res){
+    box.innerHTML = "";
+    var card = el("div", { className: "ks-card" });
+    card.appendChild(el("h3", { className: "ks-h3", text: "From your diet sheet" }));
+    card.appendChild(el("div", { className: "ks-hint", text: "Uncheck anything that's wrong, then tap Use these." }));
+    var limitBoxes = [], avoidBoxes = [];
+    (res.limits || []).forEach(function(l){
+      var c = el("input", { type: "checkbox", checked: true, "aria-label": l.label });
+      limitBoxes.push({ box: c, limit: l });
+      card.appendChild(el("label", { className: "ks-check-row" }, [c, el("span", { text: l.label + ": " + (l.kind === "target" ? "goal " : "max ") + K.fmt(l.amount) + " " + l.unit + " / day" })]));
+    });
+    (res.avoid || []).forEach(function(a){
+      var c = el("input", { type: "checkbox", checked: true, "aria-label": a });
+      avoidBoxes.push({ box: c, tag: a });
+      card.appendChild(el("label", { className: "ks-check-row" }, [c, el("span", { text: "Avoid: " + a })]));
+    });
+    if(!limitBoxes.length && !avoidBoxes.length) card.appendChild(el("div", { className: "ks-hint", text: "We didn't find any daily limits or foods to avoid on that sheet." }));
+    (res.notes || []).forEach(function(n){ card.appendChild(el("div", { className: "ks-hint", text: "Note: " + n })); });
+    var msg = el("div", { className: "ks-status" });
+    card.appendChild(msg);
+    card.appendChild(button("✅ Use these", { variant: "primary", disabled: !limitBoxes.length && !avoidBoxes.length, onClick: function(){
+      var goals = K.loadGoals();
+      limitBoxes.forEach(function(x){
+        if(!x.box.checked) return;
+        var l = x.limit;
+        var mode = l.kind === "target" ? "goal" : "limit";
+        if(goals.nutrients[l.key]){
+          goals.nutrients[l.key] = { on: true, goal: l.amount, mode: mode };
+        } else {
+          var existing = goals.custom.find(function(c){ return c.label.toLowerCase() === l.label.toLowerCase(); });
+          if(existing){ existing.goal = l.amount; existing.on = true; existing.mode = mode; existing.unit = l.unit; }
+          else goals.custom.push({ key: "custom_" + (l.label.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 16) || "x") + Math.random().toString(36).slice(2, 6), label: l.label, unit: l.unit, goal: l.amount, on: true, mode: mode });
+        }
+      });
+      var p = K.loadProfile();
+      avoidBoxes.forEach(function(x){
+        if(x.box.checked && !p.avoidTags.some(function(t){ return t.toLowerCase() === x.tag.toLowerCase(); })) p.avoidTags.push(x.tag.slice(0, 40));
+      });
+      K.saveProfile(p);
+      K.saveGoals(goals);
+      ui.status.textContent = "Saved your limits and avoid list from the sheet.";
+    } }));
+    box.appendChild(card);
   }
 
   function open(){
     if(!ui) build();
+    K.syncFromAccount();
     viewDay = K.dateKey();
     ui.status.textContent = "";
     ui.confirmWrap.innerHTML = "";
@@ -313,7 +493,21 @@
     K.toast("Logged “" + meal.title + "” to today's tracker" + (missing && Object.keys(values).length === 0 ? " (no nutrition info on this one)." : "."));
   }
 
-  K.nutrition = { open: open, logMeal: logMeal };
+  /** Open the tracker and go straight to the camera (used from What's My Stock). */
+  function openScan(){
+    open();
+    ui.fileInput.click();
+  }
+
+  K.nutrition = { open: open, openScan: openScan, logMeal: logMeal };
+
+  // "Scan a Label" inside the existing What's My Stock camera screen.
+  var pantryArea = document.getElementById("pantryScanArea");
+  if(pantryArea){
+    var labelBtn = el("button", { type: "button", className: "ks-btn ks-btn-hero ks-pantry-label", text: "🏷️ Scan a Label — nutrition & ingredients", onClick: openScan });
+    pantryArea.appendChild(labelBtn);
+    pantryArea.appendChild(el("div", { className: "ks-hint", text: "Checks a product against your daily limits and avoid list." }));
+  }
 
   var btn = document.getElementById("nutritionTrackerBtn");
   if(btn) btn.addEventListener("click", open);

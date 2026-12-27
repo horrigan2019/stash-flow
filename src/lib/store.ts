@@ -261,3 +261,28 @@ export async function saveUserStash(userId: string, incoming: UserStash): Promis
   }
   await kvSet(STASH_PREFIX + userId, json);
 }
+
+// ---------- Kitchen & Nutrition Suite settings (no photos, ever) ----------
+const KITCHEN_PREFIX = "ohstuffing:kitchen:";
+const KITCHEN_MAX_BYTES = 200_000;
+
+export type KitchenPrefs = Record<string, unknown>;
+
+export async function getKitchenPrefs(userId: string): Promise<KitchenPrefs | null> {
+  const raw = await kvGet(KITCHEN_PREFIX + userId);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveKitchenPrefs(userId: string, prefs: KitchenPrefs): Promise<void> {
+  const json = JSON.stringify(prefs);
+  if (json.length > KITCHEN_MAX_BYTES) {
+    throw new Error("Nutrition data is too large to save on the account.");
+  }
+  await kvSet(KITCHEN_PREFIX + userId, json);
+}

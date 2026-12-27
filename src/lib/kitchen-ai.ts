@@ -12,13 +12,14 @@ export const BUILT_IN_NUTRIENTS: Record<string, { label: string; unit: string }>
   carbs: { label: "Carbs", unit: "g" },
   sugars: { label: "Sugars", unit: "g" },
   fat: { label: "Fat", unit: "g" },
+  satfat: { label: "Saturated Fat", unit: "g" },
   fiber: { label: "Fiber", unit: "g" },
   sodium: { label: "Sodium", unit: "mg" },
 };
 
 export type TrackedNutrient = { key: string; label: string; unit: string };
 
-const KEY_RE = /^(calories|protein|carbs|sugars|fat|fiber|sodium|custom_[a-z0-9]{1,24})$/;
+const KEY_RE = /^(calories|protein|carbs|sugars|fat|satfat|fiber|sodium|custom_[a-z0-9]{1,30})$/;
 
 /** Clean the client's list of tracked nutrients (max 12, known shapes only). */
 export function cleanTracked(raw: unknown): TrackedNutrient[] {
@@ -118,4 +119,27 @@ export async function askClaudeContent(input: {
     .filter((block) => block.type === "text")
     .map((block) => block.text || "")
     .join("");
+}
+
+/** Clean a list of short user-entered tags (avoid list, dislikes). */
+export function cleanTags(raw: unknown, maxItems = 30, maxLen = 40): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const entry of raw) {
+    const tag = String(entry ?? "").replace(/[\u0000-\u001f"]/g, "").replace(/\s+/g, " ").trim().slice(0, maxLen);
+    if (tag && !out.some((t) => t.toLowerCase() === tag.toLowerCase())) out.push(tag);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+export const IMAGE_MEDIA_TYPES = ["image/jpeg", "image/webp", "image/png"];
+
+/** Validate a base64 image the client already compressed on a canvas. */
+export function cleanImage(raw: unknown): { media_type: string; data: string } | null {
+  const img = (raw || {}) as { media_type?: unknown; data?: unknown };
+  const media = String(img.media_type || "");
+  const data = typeof img.data === "string" ? img.data : "";
+  if (!IMAGE_MEDIA_TYPES.includes(media) || !data || !/^[A-Za-z0-9+/=]+$/.test(data)) return null;
+  return { media_type: media, data };
 }

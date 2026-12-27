@@ -11,17 +11,20 @@
     goals: "oh_stuffing_nutrition_goals",
     logs: "oh_stuffing_nutrition_logs",
     profile: "oh_stuffing_diet_profile",
-    weekly: "oh_stuffing_weekly_menu"
+    weekly: "oh_stuffing_weekly_menu",
+    updated: "oh_stuffing_kitchen_updated"
   };
 
+  // mode "limit" = a daily maximum (stay under), "goal" = a daily target (reach it).
   var NUTRIENTS = [
-    { key: "calories", label: "Calories", short: "Cal", unit: "kcal", goal: 2000, on: true },
-    { key: "protein", label: "Protein", short: "Protein", unit: "g", goal: 60, on: true },
-    { key: "carbs", label: "Carbs", short: "Carbs", unit: "g", goal: 225, on: true },
-    { key: "sugars", label: "Sugars", short: "Sugar", unit: "g", goal: 36, on: false },
-    { key: "fat", label: "Fat", short: "Fat", unit: "g", goal: 70, on: false },
-    { key: "fiber", label: "Fiber", short: "Fiber", unit: "g", goal: 28, on: false },
-    { key: "sodium", label: "Sodium", short: "Sodium", unit: "mg", goal: 2300, on: false }
+    { key: "calories", label: "Calories", short: "Cal", unit: "kcal", goal: 2000, on: true, mode: "limit" },
+    { key: "protein", label: "Protein", short: "Protein", unit: "g", goal: 60, on: true, mode: "goal" },
+    { key: "carbs", label: "Carbs", short: "Carbs", unit: "g", goal: 225, on: true, mode: "limit" },
+    { key: "sugars", label: "Sugars", short: "Sugar", unit: "g", goal: 25, on: false, mode: "limit" },
+    { key: "fat", label: "Fat", short: "Fat", unit: "g", goal: 70, on: false, mode: "limit" },
+    { key: "satfat", label: "Saturated Fat", short: "Sat fat", unit: "g", goal: 15, on: false, mode: "limit" },
+    { key: "fiber", label: "Fiber", short: "Fiber", unit: "g", goal: 28, on: false, mode: "goal" },
+    { key: "sodium", label: "Sodium", short: "Sodium", unit: "mg", goal: 2000, on: false, mode: "limit" }
   ];
 
   // ---------- Storage ----------
@@ -32,8 +35,16 @@
     }catch(e){}
     return fallback;
   }
+  var SYNCED = {};
   function write(key, value){
-    try{ localStorage.setItem(key, JSON.stringify(value)); return true; }
+    try{
+      localStorage.setItem(key, JSON.stringify(value));
+      if(SYNCED[key]){
+        localStorage.setItem(KEYS.updated, String(Date.now()));
+        schedulePush();
+      }
+      return true;
+    }
     catch(e){ return false; }
   }
 
@@ -50,12 +61,13 @@
       var s = saved.nutrients && saved.nutrients[n.key];
       nutrients[n.key] = {
         on: s && typeof s.on === "boolean" ? s.on : n.on,
-        goal: s && Number(s.goal) > 0 ? Number(s.goal) : n.goal
+        goal: s && Number(s.goal) > 0 ? Number(s.goal) : n.goal,
+        mode: s && (s.mode === "goal" || s.mode === "limit") ? s.mode : n.mode
       };
     });
     var custom = Array.isArray(saved.custom) ? saved.custom.filter(function(c){
-      return c && /^custom_[a-z0-9]{1,24}$/.test(c.key) && String(c.label || "").trim();
-    }) : [];
+      return c && /^custom_[a-z0-9]{1,30}$/.test(c.key) && String(c.label || "").trim();
+    }).map(function(c){ if(c.mode !== "goal") c.mode = "limit"; return c; }) : [];
     return { nutrients: nutrients, custom: custom };
   }
   function saveGoals(goals){
@@ -68,10 +80,10 @@
     var out = [];
     NUTRIENTS.forEach(function(n){
       var s = g.nutrients[n.key];
-      if(s.on) out.push({ key: n.key, label: n.label, short: n.short, unit: n.unit, goal: s.goal });
+      if(s.on) out.push({ key: n.key, label: n.label, short: n.short, unit: n.unit, goal: s.goal, mode: s.mode });
     });
     g.custom.forEach(function(c){
-      if(c.on !== false) out.push({ key: c.key, label: c.label, short: c.label, unit: c.unit || "", goal: Number(c.goal) || 0 });
+      if(c.on !== false) out.push({ key: c.key, label: c.label, short: c.label, unit: c.unit || "", goal: Number(c.goal) || 0, mode: c.mode });
     });
     return out;
   }
@@ -158,7 +170,8 @@
       diets: diets,
       customDiet: typeof p.customDiet === "string" ? p.customDiet : "",
       allergies: Array.isArray(p.allergies) ? p.allergies.filter(function(a){ return allergyIds.indexOf(a) !== -1; }) : [],
-      other: typeof p.other === "string" ? p.other : ""
+      other: typeof p.other === "string" ? p.other : "",
+      avoidTags: Array.isArray(p.avoidTags) ? p.avoidTags.map(String).filter(Boolean).slice(0, 30) : []
     };
   }
   function saveProfile(p){
@@ -178,10 +191,130 @@
       var a = ALLERGENS.find(function(x){ return x.id === id; });
       return a ? a.label : id;
     });
+    p.avoidTags.forEach(function(t){ al.push(t); });
     if(p.other.trim()) al.push(p.other.trim());
     if(al.length) parts.push("Avoiding: " + al.join(", "));
     return parts.join(" · ");
   }
+
+  /** Everything a label scan should flag: allergy pills, avoid tags and typed dislikes. */
+  function avoidList(p){
+    p = p || loadProfile();
+    var out = [];
+    function add(t){
+      t = String(t || "").trim();
+      if(t && !out.some(function(x){ return x.toLowerCase() === t.toLowerCase(); })) out.push(t);
+    }
+    p.allergies.forEach(function(id){ var a = ALLERGENS.find(function(x){ return x.id === id; }); if(a) add(a.label); });
+    p.avoidTags.forEach(add);
+    p.other.split(/[,;\n]+/).forEach(add);
+    return out.slice(0, 30);
+  }
+  var AVOID_SUGGESTIONS = ["High Fructose Corn Syrup", "Added sugar", "Artificial sweeteners", "MSG", "Red 40 / artificial colors", "Palm oil", "Nitrates / nitrites", "Hydrogenated oils", "Caffeine", "Alcohol"];
+  /** Tag editor for ingredients to flag on labels. Saves straight to the diet profile. */
+  function renderAvoidEditor(box, onSaved){
+    box.innerHTML = "";
+    var p = loadProfile();
+    var tagsWrap = el("div", { className: "ks-pills", role: "list", "aria-label": "Ingredients to flag" });
+    function persist(){
+      // Only this editor's field; other profile fields may have changed elsewhere.
+      var fresh = loadProfile();
+      fresh.avoidTags = p.avoidTags.slice();
+      saveProfile(fresh);
+      paint();
+      if(onSaved) onSaved(fresh);
+    }
+    function paint(){
+      tagsWrap.innerHTML = "";
+      if(!p.avoidTags.length) tagsWrap.appendChild(el("span", { className: "ks-hint", text: "No extra ingredients yet." }));
+      p.avoidTags.forEach(function(t){
+        tagsWrap.appendChild(el("button", { type: "button", className: "ks-pill ks-pill-tag", role: "listitem", "aria-label": "Remove " + t, onClick: function(){
+          p.avoidTags = p.avoidTags.filter(function(x){ return x !== t; });
+          persist();
+        } }, [t + "  ✕"]));
+      });
+      sugg.innerHTML = "";
+      AVOID_SUGGESTIONS.filter(function(sg){ return !p.avoidTags.some(function(x){ return x.toLowerCase() === sg.toLowerCase(); }); }).forEach(function(sg){
+        sugg.appendChild(el("button", { type: "button", className: "ks-pill", text: "+ " + sg, onClick: function(){ addTag(sg); } }));
+      });
+    }
+    function addTag(t){
+      t = String(t || "").replace(/\s+/g, " ").trim().slice(0, 40);
+      if(!t || p.avoidTags.some(function(x){ return x.toLowerCase() === t.toLowerCase(); })) return;
+      p.avoidTags.push(t);
+      persist();
+    }
+    var input = el("input", { type: "text", className: "ks-input", maxlength: "40", placeholder: "Type an ingredient, e.g. corn syrup", "aria-label": "Ingredient to flag" });
+    input.addEventListener("keydown", function(ev){ if(ev.key === "Enter"){ ev.preventDefault(); addTag(input.value); input.value = ""; } });
+    var addBtn = button("➕ Add", { variant: "soft", onClick: function(){ addTag(input.value); input.value = ""; input.focus(); } });
+    var sugg = el("div", { className: "ks-pills" });
+    box.appendChild(el("div", { className: "ks-label", text: "Ingredients to flag on labels" }));
+    box.appendChild(tagsWrap);
+    box.appendChild(el("div", { className: "ks-row ks-custom-add" }, [input, addBtn]));
+    box.appendChild(el("div", { className: "ks-hint", text: "Quick add:" }));
+    box.appendChild(sugg);
+    paint();
+  }
+
+  // ---------- Account sync (signed-in only; settings and logged numbers, never photos) ----------
+  SYNCED[KEYS.goals] = SYNCED[KEYS.logs] = SYNCED[KEYS.profile] = true;
+  var pushTimer = null;
+  var synced = false;
+  function signedIn(){
+    var a = window.OhStuffingApp;
+    return !!(a && a.isSignedIn && a.isSignedIn());
+  }
+  function localStamp(){ return Number(localStorage.getItem(KEYS.updated)) || 0; }
+  function snapshot(){
+    var logs = loadLogs();
+    var days = Object.keys(logs).sort().slice(-60);
+    var recent = {};
+    days.forEach(function(d){ recent[d] = logs[d]; });
+    return { updatedAt: localStamp() || Date.now(), goals: read(KEYS.goals, null), profile: read(KEYS.profile, null), logs: recent };
+  }
+  function schedulePush(){
+    if(!synced || !signedIn()) return;
+    if(pushTimer) clearTimeout(pushTimer);
+    pushTimer = setTimeout(function(){
+      pushTimer = null;
+      fetch("/api/kitchen-prefs", {
+        method: "PUT", credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ prefs: snapshot() })
+      }).catch(function(){});
+    }, 1200);
+  }
+  function syncFromAccount(){
+    if(synced || !signedIn()) return Promise.resolve(false);
+    synced = true;
+    return fetch("/api/kitchen-prefs", { credentials: "same-origin" }).then(function(res){
+      return res.ok ? res.json() : null;
+    }).then(function(data){
+      var remote = data && data.prefs;
+      if(!remote){ if(localStamp()) schedulePush(); return false; }
+      // Settings: newer copy wins. Logs: keep every entry from both.
+      if((Number(remote.updatedAt) || 0) > localStamp()){
+        if(remote.goals) localStorage.setItem(KEYS.goals, JSON.stringify(remote.goals));
+        if(remote.profile) localStorage.setItem(KEYS.profile, JSON.stringify(remote.profile));
+      }
+      var logs = loadLogs();
+      Object.keys(remote.logs || {}).forEach(function(day){
+        var mine = Array.isArray(logs[day]) ? logs[day] : [];
+        (remote.logs[day] || []).forEach(function(e){
+          if(e && e.id && !mine.some(function(m){ return m.id === e.id; })) mine.push(e);
+        });
+        if(mine.length) logs[day] = mine;
+      });
+      localStorage.setItem(KEYS.logs, JSON.stringify(logs));
+      localStorage.setItem(KEYS.updated, String(Math.max(localStamp(), Number(remote.updatedAt) || 0)));
+      emit("kitchen:goals-changed");
+      emit("kitchen:profile-changed");
+      emit("kitchen:logs-changed");
+      schedulePush();
+      return true;
+    }).catch(function(){ synced = false; return false; });
+  }
+  window.addEventListener("load", function(){ setTimeout(syncFromAccount, 3000); });
 
   // ---------- Events ----------
   function emit(name, detail){
@@ -430,6 +563,9 @@
     loadProfile: loadProfile,
     saveProfile: saveProfile,
     profileSummary: profileSummary,
+    avoidList: avoidList,
+    renderAvoidEditor: renderAvoidEditor,
+    syncFromAccount: syncFromAccount,
     emit: emit,
     on: on,
     el: el,

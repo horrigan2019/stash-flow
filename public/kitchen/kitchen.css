@@ -158,3 +158,34 @@ textarea.ks-input{ resize:vertical; }
 .ks-toast[hidden]{ display:none; }
 .ks-saved{ font-weight:700; color:var(--accent); font-size:.95rem; }
 .ks-saved:empty{ display:none; }
+
+/* Label scanner: fit status, flags, daily allowance math */
+.ks-fit{ border-radius:14px; padding:12px 14px; border:2px solid var(--border); background:var(--surface); }
+.ks-fit-title{ font-weight:800; font-size:1.1rem; }
+.ks-fit-reason{ font-size:.92rem; margin-top:4px; }
+.ks-fit-fits{ border-color:var(--accent); }
+.ks-fit-fits .ks-fit-title{ color:var(--accent); }
+.ks-fit-caution{ border-color:var(--accent-2); }
+.ks-fit-caution .ks-fit-title{ color:var(--accent-2); }
+.ks-fit-avoid{ border-color:var(--danger); background:var(--surface); }
+.ks-fit-avoid .ks-fit-title{ color:var(--danger); }
+.ks-flags{ border:2px solid var(--danger); border-radius:14px; padding:10px 12px; background:var(--surface); display:flex; flex-direction:column; gap:8px; }
+.ks-flags-title{ font-weight:800; color:var(--danger); }
+.ks-flag{ display:flex; gap:10px; align-items:flex-start; }
+.ks-flag-badge{ flex:none; background:var(--danger); color:#fff; font-weight:800; font-size:.72rem; letter-spacing:.06em; padding:4px 8px; border-radius:8px; margin-top:2px; }
+.ks-block{ display:block; }
+.ks-allow-list{ display:flex; flex-direction:column; gap:10px; }
+.ks-allow{ background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:6px 10px 10px; display:flex; flex-direction:column; gap:4px; }
+.ks-allow-over{ border-color:var(--accent-2); border-width:2px; }
+.ks-allow-math{ font-size:.88rem; color:var(--muted); }
+.ks-allow-over .ks-allow-math{ color:var(--accent-2); font-weight:700; }
+.ks-bar-stack{ display:flex; }
+.ks-bar-stack .ks-bar-fill{ border-radius:0 999px 999px 0; background:var(--accent-2); opacity:.85; }
+.ks-bar-stack .ks-bar-fill.ks-over{ background:var(--danger); opacity:1; }
+.ks-bar-used{ height:100%; background:var(--accent); }
+.ks-safety{ font-size:.85rem; color:var(--muted); border-left:4px solid var(--accent-2); padding:6px 10px; background:var(--surface); border-radius:6px; }
+.ks-mode{ width:auto; min-width:104px; padding:8px 6px; font-size:.9rem; }
+.ks-goal-row{ flex-wrap:wrap; padding:4px 0; }
+.ks-avoid, .ks-sheet{ display:flex; flex-direction:column; gap:8px; padding-top:10px; border-top:1px solid var(--border); }
+.ks-pill-tag{ background:var(--danger); color:#fff; border-color:var(--danger); }
+.ks-pantry-label{ margin-top:12px; }
