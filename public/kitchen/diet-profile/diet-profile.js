@@ -70,6 +70,7 @@
     var savedNote = el("div", { className: "ks-saved", role: "status", "aria-live": "polite" });
     var savedTimer = null;
     function save(){
+      p.avoidTags = K.loadProfile().avoidTags;
       K.saveProfile(p);
       ui.profileSummary.textContent = "🥗 My diet & allergies: " + K.profileSummary(p);
       savedNote.textContent = "✓ Saved";
@@ -80,7 +81,7 @@
     box.appendChild(el("div", { className: "ks-label", text: "Specialty diet (pick any that apply)" }));
     var dietWrap = el("div", { className: "ks-pills", role: "group", "aria-label": "Diets" });
     var customDiet = el("input", { type: "text", className: "ks-input", maxlength: "160", value: p.customDiet, placeholder: "Describe your custom diet, e.g. low FODMAP, no red meat", "aria-label": "Custom diet", hidden: p.diets.indexOf("custom") === -1 });
-    customDiet.addEventListener("input", function(){ p.customDiet = customDiet.value.trim(); K.saveProfile(p); });
+    customDiet.addEventListener("input", function(){ p.customDiet = customDiet.value.trim(); p.avoidTags = K.loadProfile().avoidTags; K.saveProfile(p); });
     customDiet.addEventListener("change", function(){ p.customDiet = customDiet.value.trim(); save(); });
     function paintDiets(){
       Array.prototype.forEach.call(dietWrap.children, function(b){
@@ -120,10 +121,13 @@
     box.appendChild(alWrap);
     var other = el("textarea", { className: "ks-input", rows: "2", maxlength: "300", placeholder: "e.g. mushrooms, cilantro, kiwi, nightshades", "aria-label": "Other allergies or dislikes" });
     other.value = p.other;
-    other.addEventListener("input", function(){ p.other = other.value.trim(); K.saveProfile(p); });
+    other.addEventListener("input", function(){ p.other = other.value.trim(); p.avoidTags = K.loadProfile().avoidTags; K.saveProfile(p); });
     other.addEventListener("change", function(){ p.other = other.value.trim(); save(); });
     box.appendChild(el("label", { className: "ks-label", text: "Other Allergies / Dislikes" }));
     box.appendChild(other);
+    var avoidBox = el("div", { className: "ks-avoid" });
+    box.appendChild(avoidBox);
+    K.renderAvoidEditor(avoidBox, function(fresh){ ui.profileSummary.textContent = "🥗 My diet & allergies: " + K.profileSummary(fresh); });
     var saveBtn = button("💾 Save my diet & allergies", { variant: "primary", onClick: function(){
       p.customDiet = customDiet.value.trim();
       p.other = other.value.trim();
@@ -321,6 +325,7 @@
     opts = opts || {};
     if(!ui) build();
     pickTarget = opts.pick || null;
+    K.syncFromAccount();
     mealType = pickTarget ? pickTarget.slot : (opts.meal || (ideasByMeal[mealType] ? mealType : defaultMealForNow()));
     ui.pickBanner.hidden = !pickTarget;
     ui.pickBanner.textContent = pickTarget ? "📅 Choosing a " + pickTarget.slotLabel.toLowerCase() + " for " + pickTarget.dayLabel + ". Get ideas, then tap “Put on " + pickTarget.dayLabel + "”." : "";

@@ -1129,7 +1129,7 @@
       <button class="chip-btn" id="appUpdateBtn" type="button" style="margin-top:8px;">🔄 Check for updates</button>
     </div>
     <button class="dialog-close" id="closeSettings" type="button">Done</button>
-    <div class="hint" id="appVersionLabel" style="text-align:center;margin-top:12px;opacity:.7;">App version 2026-12-27b</div>
+    <div class="hint" id="appVersionLabel" style="text-align:center;margin-top:12px;opacity:.7;">App version 2026-12-27c</div>
   </div>
 </dialog>
 
@@ -8916,6 +8916,16 @@
     openUpgradeGate: function(label){ openUpgradeGate(label); },
     aiErrorMessage: function(code, message){ return sampleErrorMessage(code, message); },
     todayStr: function(){ return todayStr(); },
+    isSignedIn: function(){ return !!(accessSession && accessSession.authenticated); },
+    /** Mark something as in stock (What's My Stock). */
+    saveToPantry: function(name){
+      var key = String(name || "").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 80);
+      if(!key) return false;
+      state.pantryItems[key] = { addedDate: todayStr() };
+      saveState();
+      renderPantryChips();
+      return true;
+    },
     track: function(name, props){ trackEvent(name, props); }
   };
   try{ document.dispatchEvent(new CustomEvent("ohstuffing:ready")); }catch(e){}
@@ -8928,10 +8938,10 @@
 })();
 </script>
 <!-- Kitchen & Nutrition Suite (isolated in /kitchen/) -->
-<link rel="stylesheet" href="/kitchen/kitchen.css?v=2">
-<script src="/kitchen/shared/kitchen-core.js?v=2"></script>
-<script src="/kitchen/nutrition/nutrition.js?v=2"></script>
-<script src="/kitchen/diet-profile/diet-profile.js?v=2"></script>
-<script src="/kitchen/weekly-menu/weekly-menu.js?v=2"></script>
+<link rel="stylesheet" href="/kitchen/kitchen.css?v=3">
+<script src="/kitchen/shared/kitchen-core.js?v=3"></script>
+<script src="/kitchen/nutrition/nutrition.js?v=3"></script>
+<script src="/kitchen/diet-profile/diet-profile.js?v=3"></script>
+<script src="/kitchen/weekly-menu/weekly-menu.js?v=3"></script>
 </body>
 </html>
