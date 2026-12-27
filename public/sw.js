@@ -1,5 +1,5 @@
 /* Oh Stuffing — minimal offline shell cache. Never intercepts /api/* (vision stays network-only). */
-const CACHE = "oh-stuffing-shell-v58";
+const CACHE = "oh-stuffing-shell-v59";
 const SHARE_CACHE = "oh-stuffing-share";
 const SHELL = [
   "/",
@@ -84,7 +84,7 @@ self.addEventListener("fetch", (event) => {
     caches.match(req).then((cached) => {
       const network = fetch(req)
         .then((res) => {
-          if (res && res.ok && (url.pathname === "/" || url.pathname === "/index.html" || url.pathname.startsWith("/icons/") || url.pathname.endsWith(".webmanifest"))) {
+          if (res && res.ok && (url.pathname === "/" || url.pathname === "/index.html" || url.pathname.startsWith("/icons/") || url.pathname.startsWith("/kitchen/") || url.pathname.endsWith(".webmanifest"))) {
             const copy = res.clone();
             caches.open(CACHE).then((cache) => cache.put(req, copy));
           }
