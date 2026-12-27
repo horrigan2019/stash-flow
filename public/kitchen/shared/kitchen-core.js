@@ -216,12 +216,17 @@
     box.innerHTML = "";
     var p = loadProfile();
     var tagsWrap = el("div", { className: "ks-pills", role: "list", "aria-label": "Ingredients to flag" });
-    function persist(){
+    var note = el("div", { className: "ks-saved", role: "status", "aria-live": "polite" });
+    var noteTimer = null;
+    function persist(message){
       // Only this editor's field; other profile fields may have changed elsewhere.
       var fresh = loadProfile();
       fresh.avoidTags = p.avoidTags.slice();
       saveProfile(fresh);
       paint();
+      note.textContent = message || "✓ Saved";
+      if(noteTimer) clearTimeout(noteTimer);
+      noteTimer = setTimeout(function(){ note.textContent = ""; }, 6000);
       if(onSaved) onSaved(fresh);
     }
     function paint(){
@@ -230,7 +235,7 @@
       p.avoidTags.forEach(function(t){
         tagsWrap.appendChild(el("button", { type: "button", className: "ks-pill ks-pill-tag", role: "listitem", "aria-label": "Remove " + t, onClick: function(){
           p.avoidTags = p.avoidTags.filter(function(x){ return x !== t; });
-          persist();
+          persist("✓ Removed “" + t + "”");
         } }, [t + "  ✕"]));
       });
       sugg.innerHTML = "";
@@ -242,7 +247,7 @@
       t = String(t || "").replace(/\s+/g, " ").trim().slice(0, 40);
       if(!t || p.avoidTags.some(function(x){ return x.toLowerCase() === t.toLowerCase(); })) return;
       p.avoidTags.push(t);
-      persist();
+      persist("✓ Saved “" + t + "” to your avoid list");
     }
     var input = el("input", { type: "text", className: "ks-input", maxlength: "40", placeholder: "Type an ingredient, e.g. corn syrup", "aria-label": "Ingredient to flag" });
     input.addEventListener("keydown", function(ev){ if(ev.key === "Enter"){ ev.preventDefault(); addTag(input.value); input.value = ""; } });
@@ -253,6 +258,11 @@
     box.appendChild(el("div", { className: "ks-row ks-custom-add" }, [input, addBtn]));
     box.appendChild(el("div", { className: "ks-hint", text: "Quick add:" }));
     box.appendChild(sugg);
+    box.appendChild(button("💾 Save my avoid list", { variant: "primary", onClick: function(){
+      if(input.value.trim()){ addTag(input.value); input.value = ""; }
+      persist("✓ Saved. Flagging: " + (p.avoidTags.length ? p.avoidTags.join(", ") : "nothing extra yet"));
+    } }));
+    box.appendChild(note);
     paint();
   }
 

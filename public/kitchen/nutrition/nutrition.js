@@ -10,6 +10,7 @@
   var el = K.el, button = K.button;
 
   var ui = null;
+  var keepSettings = false;
   var viewDay = K.dateKey();
   var MULTIPLIERS = [0.5, 1, 1.5, 2, 3];
 
@@ -334,14 +335,17 @@
       ]));
     });
 
-    renderSettings();
+    if(!keepSettings) renderSettings();
   }
 
   function renderSettings(){
     var box = ui.settingsBody;
     box.innerHTML = "";
     var goals = K.loadGoals();
-    function save(){ K.saveGoals(goals); }
+    var commits = [];
+    // Saving from these controls updates the bars but leaves the form alone,
+    // so typing isn't interrupted.
+    function save(){ keepSettings = true; K.saveGoals(goals); keepSettings = false; }
     function row(label, unit, state, onRemove){
       var check = el("input", { type: "checkbox", className: "ks-switch", checked: state.on !== false, "aria-label": "Track " + label });
       var goal = el("input", { type: "number", inputmode: "decimal", min: "0", step: "any", className: "ks-input ks-num", value: String(state.goal || ""), "aria-label": label + " daily amount" });
@@ -351,8 +355,11 @@
       ]);
       mode.value = state.mode === "goal" ? "goal" : "limit";
       mode.addEventListener("change", function(){ state.mode = mode.value; save(); });
+      function readGoal(){ var n = parseFloat(goal.value); state.goal = isFinite(n) && n > 0 ? n : 0; }
+      commits.push(function(){ state.on = check.checked; readGoal(); state.mode = mode.value; });
       check.addEventListener("change", function(){ state.on = check.checked; save(); });
-      goal.addEventListener("change", function(){ var n = parseFloat(goal.value); state.goal = isFinite(n) && n > 0 ? n : 0; save(); });
+      goal.addEventListener("input", function(){ readGoal(); save(); });
+      goal.addEventListener("change", function(){ readGoal(); save(); });
       return el("div", { className: "ks-goal-row" }, [
         el("label", { className: "ks-goal-name" }, [check, el("span", { text: label })]),
         el("span", { className: "ks-goal-goal" }, [goal, el("span", { className: "ks-unit", text: unit }), mode]),
@@ -375,9 +382,11 @@
       if(!name){ label.focus(); return; }
       var key = "custom_" + (name.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 16) || "x") + Math.random().toString(36).slice(2, 6);
       goals.custom.push({ key: key, label: name.slice(0, 30), unit: unit.value.trim().slice(0, 8), goal: 0, on: true, mode: "limit" });
-      save();
+      K.saveGoals(goals);
+      ui.status.textContent = "✓ Added “" + name + "”. Set its daily amount above, then tap Save.";
     } });
     box.appendChild(el("div", { className: "ks-row ks-custom-add" }, [label, unit, add]));
+
 
     // Avoid list (shared with Meal Ideas & Diet) and the diet-sheet reader.
     var avoidBox = el("div", { className: "ks-avoid" });
@@ -385,6 +394,30 @@
     K.renderAvoidEditor(avoidBox);
     box.appendChild(el("div", { className: "ks-hint", text: "Allergy pills (peanuts, dairy, gluten…) live in 🥗 Meal Ideas & Diet and are flagged on scans too." }));
     box.appendChild(sheetSection());
+
+    // Save bar: sticks to the bottom of the screen while this panel is open,
+    // so it's always in reach on a phone.
+    var savedNote = el("div", { className: "ks-saved", role: "status", "aria-live": "polite" });
+    var saveBtn = button("💾 Save my settings", { variant: "primary", onClick: function(){
+      commits.forEach(function(fn){ fn(); });
+      if(label.value.trim()) add.click();
+      var pendingAvoid = avoidBox.querySelector('input[aria-label="Ingredient to flag"]');
+      var pendingTag = pendingAvoid ? pendingAvoid.value.replace(/\s+/g, " ").trim().slice(0, 40) : "";
+      if(pendingTag){
+        var prof = K.loadProfile();
+        if(!prof.avoidTags.some(function(x){ return x.toLowerCase() === pendingTag.toLowerCase(); })) prof.avoidTags.push(pendingTag);
+        K.saveProfile(prof);
+      }
+      K.saveGoals(goals);
+      var summary = K.tracked().map(function(n){
+        return n.label + (n.goal ? (n.mode === "goal" ? " goal " : " max ") + K.fmt(n.goal) + " " + n.unit : "");
+      }).join(" · ");
+      var avoid = K.loadProfile().avoidTags;
+      // Saving redraws this panel; show the note in the new one.
+      var note = ui.settingsBody.querySelector(".ks-save-bar .ks-saved");
+      if(note) note.textContent = "✓ Saved. Tracking: " + (summary || "nothing yet") + (avoid.length ? ". Flagging: " + avoid.join(", ") : "") + ".";
+    } });
+    box.appendChild(el("div", { className: "ks-save-bar" }, [saveBtn, savedNote]));
   }
 
   // ---------- Read a doctor / nutritionist diet sheet ----------
