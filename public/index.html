@@ -145,6 +145,13 @@
     border-radius:var(--radius); padding:12px 16px; cursor:pointer; text-align:left;
     font-family:inherit;
   }
+  /* What's For Dinner and Nutrition Tracker side by side. */
+  .cta-row{ display:flex; gap:10px; margin-top:12px; align-items:stretch; }
+  .cta-row .dinner-cta{ flex:1 1 0; min-width:0; width:auto; margin:0; min-height:64px; }
+  .cta-row .dinner-cta-title{ font-size:1.05rem; line-height:1.2; }
+  body.shopping-mode .cta-row,
+  body.list-mode .cta-row{ display:none !important; }
+  @media (pointer:coarse){ body.entry-focus .cta-row{ display:none !important; } }
   .dinner-cta-title{ font-family:"Fraunces","Georgia",serif; font-weight:600; font-size:1.15rem; }
   .dinner-cta-sub{ font-size:.8rem; opacity:.92; }
   .gear{
@@ -1013,10 +1020,16 @@
 
     <div class="list-switcher" id="listSwitcher" aria-label="Shopping lists"></div>
 
+    <div class="cta-row">
     <button class="dinner-cta" id="dinnerScanBtn" type="button">
       <span class="dinner-cta-title">What's For Dinner</span>
       <span class="dinner-cta-sub">Scan the fridge &amp; pantry</span>
     </button>
+    <button class="dinner-cta nutrition-cta" id="nutritionHomeBtn" type="button">
+      <span class="dinner-cta-title">📊 Nutrition Tracker</span>
+      <span class="dinner-cta-sub" id="nutritionHomeSub">Scan a label or log what you ate</span>
+    </button>
+    </div>
 
     <form class="add" id="addForm">
       <label for="itemInput" style="position:absolute;left:-9999px;">Add grocery items</label>
@@ -1048,10 +1061,6 @@
 
   <main id="listArea"></main>
 
-  <button class="dinner-cta nutrition-cta" id="nutritionHomeBtn" type="button">
-    <span class="dinner-cta-title">📊 Nutrition Tracker</span>
-    <span class="dinner-cta-sub" id="nutritionHomeSub">Scan a label or log what you ate</span>
-  </button>
 </div>
 
 <dialog id="manageListsDialog">
@@ -1162,7 +1171,7 @@
       <button class="chip-btn" id="appUpdateBtn" type="button" style="margin-top:8px;">🔄 Check for updates</button>
     </div>
     <button class="dialog-close" id="closeSettings" type="button">Done</button>
-    <div class="hint" id="appVersionLabel" style="text-align:center;margin-top:12px;opacity:.7;">App version 2026-12-29a</div>
+    <div class="hint" id="appVersionLabel" style="text-align:center;margin-top:12px;opacity:.7;">App version 2026-12-29b</div>
   </div>
 </dialog>
 
@@ -9013,7 +9022,7 @@
 })();
 </script>
 <!-- Kitchen & Nutrition Suite (isolated in /kitchen/) -->
-<link rel="stylesheet" href="/kitchen/kitchen.css?v=5">
+<link rel="stylesheet" href="/kitchen/kitchen.css?v=6">
 <script src="/kitchen/shared/kitchen-core.js?v=5"></script>
 <script src="/kitchen/nutrition/nutrition.js?v=5"></script>
 <script src="/kitchen/diet-profile/diet-profile.js?v=5"></script>
