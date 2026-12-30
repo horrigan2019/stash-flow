@@ -38,9 +38,21 @@
     var next = button("›", { label: "Next day", onClick: function(){ viewDay = shiftDay(viewDay, 1); render(); } });
     dayNav.appendChild(prev); dayNav.appendChild(dayText); dayNav.appendChild(next);
 
-    var fileInput = el("input", { type: "file", accept: "image/*", capture: "environment", className: "ks-file", id: "ksNutritionPhoto" });
-    var scanBtn = el("label", { className: "ks-btn ks-btn-hero", "for": "ksNutritionPhoto", role: "button", tabindex: "0", text: "📸 Scan Food or Label" });
-    var scanHint = el("div", { className: "ks-hint", text: "For packaged food, snap the Nutrition Facts and Ingredients together if they fit in one photo." });
+    // No "capture": phones then offer Take Photo or Photo Library, so a saved photo can be used too.
+    var fileInput = el("input", { type: "file", accept: "image/*", className: "ks-file", id: "ksNutritionPhoto" });
+    var scanBtn = el("label", { className: "ks-btn ks-btn-hero", "for": "ksNutritionPhoto", role: "button", tabindex: "0", text: "📷 Open Camera or Photos" });
+    var scanHint = el("div", { className: "ks-hint", text: "Snap a nutrition label OR a photo of your food/plate for an estimate." });
+    var typeIn = el("textarea", { className: "ks-input ks-type-food", rows: "2", maxlength: "200", id: "ksNutritionType", placeholder: "e.g., 1 homemade chocolate chip cookie, 2 scrambled eggs with toast, bowl of chili...", "aria-label": "Type what you ate" });
+    var typeBtn = button("✨ Estimate Nutrition", { variant: "hero", onClick: function(){ estimateText(typeIn.value); } });
+    typeIn.addEventListener("keydown", function(ev){ if(ev.key === "Enter" && !ev.shiftKey){ ev.preventDefault(); typeBtn.click(); } });
+    var photoOption = el("div", { className: "ks-entry-option", role: "group", "aria-labelledby": "ksEntryPhotoTitle" }, [
+      el("div", { className: "ks-entry-title", id: "ksEntryPhotoTitle", text: "📸 Take / Upload Photo" }),
+      scanHint, fileInput, scanBtn
+    ]);
+    var typeOption = el("div", { className: "ks-entry-option", role: "group", "aria-labelledby": "ksEntryTypeTitle" }, [
+      el("label", { className: "ks-entry-title", id: "ksEntryTypeTitle", "for": "ksNutritionType", text: "⌨️ Type What You Ate" }),
+      typeIn, typeBtn
+    ]);
     scanBtn.addEventListener("keydown", function(ev){ if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); fileInput.click(); } });
     var manualBtn = button("✏️ Quick manual entry", { variant: "soft", onClick: function(){ showConfirm({ itemName: "", servingSize: "", values: {}, source: "manual" }); } });
     var status = el("div", { className: "ks-status", role: "status", "aria-live": "polite" });
@@ -54,7 +66,9 @@
     settingsDetails.appendChild(settingsBody);
 
     body.appendChild(dayNav);
-    body.appendChild(el("div", { className: "ks-row ks-row-stack" }, [fileInput, scanBtn, scanHint, manualBtn]));
+    body.appendChild(el("h3", { className: "ks-h3", text: "Scan Food or Label" }));
+    body.appendChild(el("div", { className: "ks-entry" }, [photoOption, typeOption]));
+    body.appendChild(el("div", { className: "ks-row ks-row-stack" }, [manualBtn]));
     body.appendChild(status);
     body.appendChild(confirmWrap);
     body.appendChild(el("h3", { className: "ks-h3", text: "Progress" }));
@@ -69,7 +83,7 @@
       if(file) scanPhoto(file);
     });
 
-    ui = { d: d, fileInput: fileInput, dayText: dayText, next: next, status: status, confirmWrap: confirmWrap, progress: progress, logList: logList, settingsBody: settingsBody, scanBtn: scanBtn };
+    ui = { d: d, fileInput: fileInput, dayText: dayText, next: next, status: status, confirmWrap: confirmWrap, progress: progress, logList: logList, settingsBody: settingsBody, scanBtn: scanBtn, typeIn: typeIn, typeBtn: typeBtn };
     K.on("kitchen:logs-changed", function(){ if(ui.d.dlg.open) render(); });
     K.on("kitchen:goals-changed", function(){ if(ui.d.dlg.open) render(); });
   }
@@ -90,23 +104,55 @@
         if(!m) throw Object.assign(new Error("That photo didn't work. Try a JPEG or PNG."), { code: "invalid_request_error" });
         return K.api("/api/nutrition-scan", { image: { media_type: m[1], data: m[2] }, tracked: t, avoid: K.avoidList() });
       }).then(function(res){
-        ui.status.textContent = res.isLabel ? "Read the label. Check the numbers, then log it." : "Here's our best estimate. Adjust anything, then log it.";
-        showConfirm({
-          itemName: res.itemName,
-          servingSize: res.servingSize,
-          values: res.values || {},
-          confidence: res.confidence,
-          isLabel: !!res.isLabel,
-          ingredientsVisible: !!res.ingredientsVisible,
-          flags: res.flags || [],
-          source: "scan"
-        });
+        showEstimate(res, "scan");
         if(app) app.track("nutrition_scan_success", { isLabel: !!res.isLabel });
       });
     }).catch(function(err){
       ui.status.textContent = K.errorText(err);
     }).then(function(){
       ui.scanBtn.classList.remove("ks-busy");
+    });
+  }
+
+  // ---------- Typed estimate ("2 scrambled eggs with toast") ----------
+  function estimateText(text){
+    text = String(text || "").replace(/\s+/g, " ").trim();
+    if(!text){ ui.status.textContent = "Type what you ate first, e.g. “1 homemade chocolate chip cookie”."; ui.typeIn.focus(); return; }
+    ui.status.textContent = "Checking your Pro access…";
+    K.ensureAccess("Nutrition Estimator").then(function(ok){
+      if(!ok){ ui.status.textContent = "AI estimates come with Oh Stuffing Pro. Manual entry is always free."; return; }
+      var t = K.trackedForApi();
+      if(!t.length){ ui.status.textContent = "Turn on at least one nutrient below first."; return; }
+      ui.status.textContent = "Estimating… this can take up to 30 seconds.";
+      ui.typeBtn.classList.add("ks-busy");
+      return K.api("/api/nutrition-scan", { text: text.slice(0, 200), tracked: t, avoid: K.avoidList() }).then(function(res){
+        showEstimate(res, "typed");
+        ui.typeIn.value = "";
+        var app = K.app();
+        if(app) app.track("nutrition_text_estimate_success", {});
+      });
+    }).catch(function(err){
+      ui.status.textContent = K.errorText(err);
+    }).then(function(){
+      ui.typeBtn.classList.remove("ks-busy");
+    });
+  }
+
+  /** Photo or typed AI reply → confirmation card. */
+  function showEstimate(res, source){
+    var isLabel = res.isLabel === true && res.confidence !== "estimated";
+    ui.status.textContent = isLabel ? "Read the label. Check the numbers, then log it." : "Here's our best estimate. Adjust anything, then log it.";
+    showConfirm({
+      itemName: res.name || res.itemName,
+      servingSize: res.servingDescription || res.servingSize,
+      values: res.values || {},
+      readQuality: res.readQuality,
+      isLabel: isLabel,
+      estimated: !isLabel,
+      assumptionNote: res.assumptionNote || "",
+      ingredientsVisible: !!res.ingredientsVisible,
+      flags: res.flags || [],
+      source: source
     });
   }
 
@@ -126,11 +172,17 @@
     });
     if(draft.source === "scan" && K.avoidList().length && !draft.ingredientsVisible && !(draft.flags && draft.flags.length)){
       if(status === "fits") status = "caution";
-      reasons.push("We couldn't see an ingredients list to check your avoid list. Snap the ingredients too, or check the package.");
+      reasons.push(draft.isLabel
+        ? "We couldn't see an ingredients list to check your avoid list. Snap the ingredients too, or check the package."
+        : "This is an estimate from a photo, so we can't see every ingredient. Check the recipe against your avoid list.");
     }
-    if(draft.confidence === "low"){
+    if(draft.source === "typed" && K.avoidList().length && !(draft.flags && draft.flags.length)){
       if(status === "fits") status = "caution";
-      reasons.push("The photo was hard to read. Please check the numbers.");
+      reasons.push("This is an estimate from your description. Check the recipe against your avoid list.");
+    }
+    if(draft.readQuality === "low"){
+      if(status === "fits") status = "caution";
+      reasons.push(draft.source === "typed" ? "That description was a bit vague. Please check the numbers." : "The photo was hard to read. Please check the numbers.");
     }
     return { status: status, reasons: reasons };
   }
@@ -140,9 +192,17 @@
     var servings = 1;
     var wrap = ui.confirmWrap;
     wrap.innerHTML = "";
-    var isScan = draft.source === "scan";
+    var isScan = draft.source === "scan" || draft.source === "typed";
     var card = el("div", { className: "ks-card ks-confirm" });
-    card.appendChild(el("h3", { className: "ks-h3", text: isScan ? "Scan result" : "Add food" }));
+    var head = el("div", { className: "ks-confirm-head" }, [
+      el("h3", { className: "ks-h3", text: isScan ? (draft.source === "typed" ? "Estimate" : "Scan result") : "Add food" })
+    ]);
+    if(isScan){
+      head.appendChild(draft.estimated
+        ? el("span", { className: "ks-src-badge ks-src-estimated", text: "≈ Estimated" })
+        : el("span", { className: "ks-src-badge ks-src-label", text: "✓ From Label" }));
+    }
+    card.appendChild(head);
 
     var fitBox = el("div", { className: "ks-fit", role: "status", "aria-live": "polite" });
     if(isScan) card.appendChild(fitBox);
@@ -167,13 +227,14 @@
     var servingIn = el("input", { type: "text", className: "ks-input", value: draft.servingSize || "", placeholder: "Serving size (optional), e.g. 1 cup (240 ml)", "aria-label": "Serving size" });
     card.appendChild(el("label", { className: "ks-label", text: "Food" }));
     card.appendChild(nameIn);
+    if(isScan && draft.assumptionNote) card.appendChild(el("div", { className: "ks-assume" + (draft.estimated ? " ks-assume-est" : ""), text: draft.assumptionNote }));
     card.appendChild(el("label", { className: "ks-label", text: "Serving size" }));
     card.appendChild(servingIn);
 
     card.appendChild(el("label", { className: "ks-label", text: "How many servings?" }));
     var seg = el("div", { className: "ks-seg", role: "group", "aria-label": "Servings" });
     var segBtns = MULTIPLIERS.map(function(m){
-      var b = button(String(m), { pressed: m === 1, label: m + " servings", onClick: function(){
+      var b = button(m + "x", { pressed: m === 1, label: m + " servings", onClick: function(){
         servings = m;
         segBtns.forEach(function(x, i){ x.setAttribute("aria-pressed", MULTIPLIERS[i] === m ? "true" : "false"); });
         update();
@@ -183,7 +244,7 @@
     });
     card.appendChild(seg);
 
-    card.appendChild(el("div", { className: "ks-label", text: "Per serving" + (isScan && draft.isLabel ? " (from the label — tap a number to fix it)" : "") }));
+    card.appendChild(el("div", { className: "ks-label", text: "Per serving" + (isScan ? (draft.isLabel ? " (from the label — tap a number to fix it)" : " (estimated — tap a number to fix it)") : "") }));
     var usedToday = K.sumValues(K.logsFor(viewDay).map(function(e){ return e.values; }));
     var rows = [];
     var grid = el("div", { className: "ks-allow-list" });
@@ -234,7 +295,7 @@
           r.fill.style.width = Math.max(0, Math.min(100, total / r.goal * 100) - Math.min(100, r.used / r.goal * 100)) + "%";
           r.fill.className = "ks-bar-fill" + (over ? " ks-over" : "");
         }
-        if(!has && isScan) line = "Not listed on the label. Type it in if you know it.";
+        if(!has && isScan) line = draft.isLabel ? "Not listed on the label. Type it in if you know it." : "No estimate for this one. Type it in if you know it.";
         r.math.textContent = line;
         r.box.classList.toggle("ks-allow-over", over);
       });
@@ -249,10 +310,12 @@
     }
     update();
 
-    if(isScan) card.appendChild(el("div", { className: "ks-safety", text: "AI-read estimate — please verify physical packaging for severe allergies or medical diets." }));
+    if(isScan) card.appendChild(el("div", { className: "ks-safety", text: draft.estimated
+      ? "AI estimate from typical recipes and portions — real numbers vary. Please double-check for severe allergies or medical diets."
+      : "AI-read estimate — please verify physical packaging for severe allergies or medical diets." }));
 
     var msg = el("div", { className: "ks-status", role: "status", "aria-live": "polite" });
-    var save = button("✅ Log " + "serving to " + dayLabel(viewDay) + "'s total", { variant: "primary", onClick: function(){
+    var save = button("✅ Log Food" + (viewDay === K.dateKey() ? "" : " to " + dayLabel(viewDay)), { variant: "primary", onClick: function(){
       var name = nameIn.value.trim();
       if(!name){ msg.textContent = "Add a name for this food."; nameIn.focus(); return; }
       var base = {}, values = {};
@@ -268,6 +331,7 @@
         perServing: base,
         values: values,
         flagged: (draft.flags || []).map(function(f){ return f.ingredient; }).slice(0, 10),
+        estimated: !!draft.estimated,
         source: draft.source || "manual"
       });
       wrap.innerHTML = "";
@@ -324,7 +388,7 @@
       ui.logList.appendChild(el("li", { className: "ks-hint", text: "Nothing logged " + (viewDay === today ? "today" : "this day") + " yet." }));
     }
     entries.forEach(function(e){
-      var meta = [e.servingSize, e.multiplier && e.multiplier !== 1 ? e.multiplier + "x portion" : "", e.source === "scan" ? "📸 scanned" : (e.source === "meal" ? "🥗 meal idea" : "")].filter(Boolean).join(" · ");
+      var meta = [e.servingSize, e.multiplier && e.multiplier !== 1 ? e.multiplier + "x portion" : "", e.source === "scan" ? (e.estimated ? "📸 photo estimate" : "📸 scanned") : (e.source === "typed" ? "⌨️ estimated" : (e.source === "meal" ? "🥗 meal idea" : ""))].filter(Boolean).join(" · ");
       ui.logList.appendChild(el("li", { className: "ks-log-item" }, [
         el("div", { className: "ks-log-main" }, [
           el("div", { className: "ks-log-name", text: e.itemName }),

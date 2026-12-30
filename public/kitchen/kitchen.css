@@ -198,3 +198,26 @@ textarea.ks-input{ resize:vertical; }
 
 /* Home-screen Nutrition Tracker button (next to What's For Dinner). */
 .dinner-cta.nutrition-cta{ background:var(--accent-2); color:var(--accent-2-ink); }
+
+/* Nutrition Tracker: photo OR typed entry, and Estimated / From Label badges.
+   Badge colors are fixed brand colors (forest #1E3A2F, amber #D97706) so the
+   two sources always look different, whatever accent theme is picked. */
+.ks-entry{ display:grid; grid-template-columns:1fr; gap:10px; }
+@media (min-width:480px){ .ks-entry{ grid-template-columns:1fr 1fr; } }
+.ks-entry-option{
+  display:flex; flex-direction:column; gap:8px; padding:12px; border-radius:14px;
+  border:1.5px solid var(--border); background:var(--surface-2);
+}
+.ks-entry-title{ font-weight:800; font-size:1.05rem; color:var(--ink); }
+.ks-entry-option .ks-btn-hero{ min-height:56px; margin-top:auto; }
+.ks-type-food{ min-height:72px; }
+.ks-confirm{ scroll-margin-top:84px; } /* clears the sticky dialog header */
+.ks-confirm-head{ display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.ks-src-badge{
+  display:inline-flex; align-items:center; min-height:32px; padding:4px 12px; border-radius:999px;
+  font-size:.92rem; font-weight:800; border:2px solid; white-space:nowrap;
+}
+.ks-src-estimated{ background:#FDF3E1; color:#92400E; border-color:#D97706; }
+.ks-src-label{ background:#E6EFE9; color:#1E3A2F; border-color:#1E3A2F; }
+.ks-assume{ font-size:.95rem; line-height:1.35; padding:8px 10px; border-radius:10px; background:var(--surface); border-left:4px solid #1E3A2F; color:var(--ink); }
+.ks-assume-est{ border-left-color:#D97706; }

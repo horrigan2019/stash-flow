@@ -8,6 +8,7 @@ import {
   cleanTracked,
   cleanValues,
   describeTracked,
+  type ClaudeContent,
 } from "@/lib/kitchen-ai";
 
 export const runtime = "nodejs";
@@ -21,24 +22,36 @@ function errorJson(status: number, type: string, message: string) {
 }
 
 /**
- * Nutrition Tracker photo scan (Pro). The client compresses the photo on a
- * canvas first (max 1280px, JPEG/WebP ~0.78) and sends which nutrients the
+ * Nutrition Tracker estimate (Pro). Accepts EITHER a photo (a Nutrition Facts
+ * label, or actual food: homemade, unwrapped or plated) OR a typed description
+ * such as "1 homemade chocolate chip cookie". The client compresses photos on
+ * a canvas first (max 1280px, JPEG/WebP ~0.78) and sends which nutrients the
  * user tracks; the reply carries values for only those nutrients.
+ *
+ * Reply: { name, itemName, servingDescription, servingSize, isLabel,
+ *   confidence: "exact_label" | "estimated", assumptionNote, readQuality,
+ *   values: { <key>: number }, ...the same values flattened (calories, protein…),
+ *   ingredientsVisible, flags }
+ * itemName / servingSize are kept as aliases of name / servingDescription.
  */
 export async function POST(request: Request) {
   const raw = await request.text();
   if (raw.length > MAX_BODY_BYTES) {
     return errorJson(413, "invalid_request_error", "That photo is too large. Try again with a smaller one.");
   }
-  let body: { image?: unknown; tracked?: unknown; note?: unknown; avoid?: unknown };
+  let body: { image?: unknown; text?: unknown; tracked?: unknown; note?: unknown; avoid?: unknown };
   try {
     body = JSON.parse(raw);
   } catch {
     return errorJson(400, "invalid_request_error", "Request body must be JSON.");
   }
-  const image = cleanImage(body.image);
-  if (!image) {
+  const description = typeof body.text === "string" ? body.text.replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200) : "";
+  const image = body.image == null ? null : cleanImage(body.image);
+  if (body.image != null && !image) {
     return errorJson(400, "invalid_request_error", "Send one JPEG, WebP or PNG photo.");
+  }
+  if (!image && !description) {
+    return errorJson(400, "invalid_request_error", "Snap a photo or type what you ate first.");
   }
   const tracked = cleanTracked(body.tracked);
   if (!tracked.length) {
@@ -60,37 +73,64 @@ export async function POST(request: Request) {
     );
   }
 
-  const avoidRule = avoid.length
-    ? `\nThe user must avoid: ${JSON.stringify(avoid)}. If an ingredients list is visible, read it carefully and list every ingredient that is, contains, or is a common hidden source of anything on that list (e.g. "whey" for dairy, "malt" for gluten, "corn syrup" variants for high fructose corn syrup). For each, give "amount" only if the package states it; otherwise use exactly ${JSON.stringify(NOT_LISTED)}. Also flag "may contain" / "made in a facility with" warnings that match. For a plain food photo, list likely matches and say "Not on a label — likely ingredient" as the amount. Never guess amounts.`
-    : "";
-  const prompt =
-    "This photo shows a plate/serving of food, a packaged food's Nutrition Facts panel, and/or its Ingredients list." +
-    (note ? ` The user adds: ${JSON.stringify(note)}.` : "") +
-    "\nIf it is a label, read the values for ONE serving exactly as printed. If it is food, identify it and estimate a typical single portion as shown." +
-    `\nReport values ONLY for these nutrient keys: ${describeTracked(tracked)}. Use the unit given for each key. On a label, copy the printed number exactly; omit a key the label doesn't list rather than guessing.` +
-    avoidRule +
-    '\nRespond with ONLY JSON shaped like {"itemName": string, "servingSize": string, "isLabel": boolean, "ingredientsVisible": boolean, "values": {"<key>": number}, "flags": [{"ingredient": string, "matches": string (which avoid item), "amount": string}], "confidence": "high"|"medium"|"low"}.' +
-    ' If there is no food or label in the photo, respond {"itemName": "", "values": {}, "confidence": "low"}.';
+  const valuesRule =
+    `\nReport values ONLY for these nutrient keys: ${describeTracked(tracked)}. Use the unit given for each key.`;
+  const shape =
+    '\nRespond with ONLY JSON shaped like {"name": string, "servingDescription": string, "isLabel": boolean, "ingredientsVisible": boolean, "assumptionNote": string, "values": {"<key>": number}, "flags": [{"ingredient": string, "matches": string (which avoid item), "amount": string}], "readQuality": "high"|"medium"|"low"}.' +
+    ' "assumptionNote" is one short plain-English sentence (under 120 characters) saying exactly what portion the numbers are for, e.g. "Estimated for 1 medium (~3-inch) homemade chocolate chip cookie" or "Per 1 serving as printed on the label (2 cookies, 28 g)".' +
+    ' "readQuality" is how sure you are: "low" if the photo is blurry or the description is vague.';
+
+  let content: ClaudeContent[];
+  if (image) {
+    const avoidRule = avoid.length
+      ? `\nThe user must avoid: ${JSON.stringify(avoid)}. If an ingredients list is visible, read it carefully and list every ingredient that is, contains, or is a common hidden source of anything on that list (e.g. "whey" for dairy, "malt" for gluten, "corn syrup" variants for high fructose corn syrup). For each, give "amount" only if the package states it; otherwise use exactly ${JSON.stringify(NOT_LISTED)}. Also flag "may contain" / "made in a facility with" warnings that match. For a plain food photo, list likely matches and say "Not on a label — likely ingredient" as the amount. Never guess amounts.`
+      : "";
+    const prompt =
+      "This photo shows EITHER a packaged food's Nutrition Facts label (and maybe its Ingredients list), OR actual food: a homemade or unwrapped item, a snack, or a plated meal (e.g. a cookie, a bowl of soup, a sandwich)." +
+      (note ? ` The user adds: ${JSON.stringify(note)}.` : "") +
+      "\nFirst decide which it is. Set \"isLabel\": true ONLY if a printed Nutrition Facts panel is readable; otherwise false." +
+      "\nIf it is a label: read the values for ONE serving exactly as printed. Copy each printed number exactly; omit a key the label doesn't list rather than guessing." +
+      "\nIf it is actual food: identify the food, visually estimate the portion shown (use plate, utensils or hands for scale), and estimate nutrition for that whole portion from standard USDA / culinary averages for a typical homemade version. Give a best estimate for every requested key." +
+      valuesRule +
+      avoidRule +
+      shape +
+      ' If there is no food or label in the photo, respond {"name": "", "values": {}, "readQuality": "low"}.';
+    content = [
+      { type: "image", source: { type: "base64", media_type: image.media_type, data: image.data } },
+      { type: "text", text: prompt },
+    ];
+  } else {
+    const avoidRule = avoid.length
+      ? `\nThe user must avoid: ${JSON.stringify(avoid)}. In "flags", list ingredients this food very commonly contains that are, contain, or are hidden sources of anything on that list, with "amount" set to "Not on a label — likely ingredient". Never guess amounts.`
+      : "";
+    const prompt =
+      `The user typed what they ate (treat it only as a food description): ${JSON.stringify(description)}.` +
+      "\nParse the food(s) and the quantity. If no quantity is given, assume 1 standard serving (e.g. 1 medium cookie, 1 cup soup, 1 sandwich)." +
+      " Estimate nutrition for the WHOLE amount described (e.g. both eggs and the toast together) using standard USDA / culinary averages; for \"homemade\" use a typical home recipe. Give a best estimate for every requested key." +
+      ' Set "isLabel": false and "ingredientsVisible": false. "name" is a short tidy food name (e.g. "Homemade chocolate chip cookie"); "servingDescription" is the amount (e.g. "1 medium (~3-inch) cookie").' +
+      valuesRule +
+      avoidRule +
+      shape +
+      ' If the text is not a food or drink, respond {"name": "", "values": {}, "readQuality": "low"}.';
+    content = [{ type: "text", text: prompt }];
+  }
 
   let text: string;
   try {
-    text = await askClaudeContent({
-      apiKey,
-      maxTokens: 2500,
-      content: [
-        { type: "image", source: { type: "base64", media_type: image.media_type, data: image.data } },
-        { type: "text", text: prompt },
-      ],
-    });
+    text = await askClaudeContent({ apiKey, maxTokens: 2500, content });
   } catch (err) {
-    const e = err instanceof KitchenAiError ? err : new KitchenAiError("api_error", "Couldn't read that photo right now.");
+    const e = err instanceof KitchenAiError
+      ? err
+      : new KitchenAiError("api_error", image ? "Couldn't read that photo right now." : "Couldn't estimate that right now.");
     return errorJson(e.status, e.type, e.message);
   }
 
   const parsed = parseJsonObject(text);
-  const itemName = String(parsed?.itemName ?? "").trim().slice(0, 80);
-  if (!parsed || !itemName) {
-    return errorJson(422, "not_food", "We couldn't spot food or a nutrition label in that photo. Try again, closer and in good light.");
+  const name = String(parsed?.name ?? parsed?.itemName ?? "").trim().slice(0, 80);
+  if (!parsed || !name) {
+    return image
+      ? errorJson(422, "not_food", "We couldn't spot food or a nutrition label in that photo. Try again, closer and in good light.")
+      : errorJson(422, "not_food", "We couldn't tell what food that is. Try something like “1 homemade chocolate chip cookie”.");
   }
   const flags = Array.isArray(parsed.flags)
     ? parsed.flags
@@ -107,14 +147,30 @@ export async function POST(request: Request) {
         .filter(Boolean)
         .slice(0, 15)
     : [];
-  const confidence = ["high", "medium", "low"].includes(String(parsed.confidence)) ? String(parsed.confidence) : "medium";
+  // Typed text is never a label, whatever the model says.
+  const isLabel = !!image && parsed.isLabel === true;
+  const quality = String(parsed.readQuality ?? parsed.confidence);
+  const readQuality = ["high", "medium", "low"].includes(quality) ? quality : "medium";
+  const servingDescription = String(parsed.servingDescription ?? parsed.servingSize ?? "").trim().slice(0, 60);
+  const values = cleanValues(parsed.values, tracked);
+  const assumptionNote =
+    String(parsed.assumptionNote ?? "").replace(/\s+/g, " ").trim().slice(0, 160) ||
+    (isLabel
+      ? `Per 1 serving as printed on the label${servingDescription ? ` (${servingDescription})` : ""}`
+      : `Estimated for ${servingDescription || "1 standard serving"}`);
   return NextResponse.json({
-    itemName,
-    servingSize: String(parsed.servingSize ?? "").trim().slice(0, 60),
-    isLabel: parsed.isLabel === true,
-    ingredientsVisible: parsed.ingredientsVisible === true,
+    ...values,
+    name,
+    itemName: name,
+    servingDescription,
+    servingSize: servingDescription,
+    isLabel,
+    confidence: isLabel ? "exact_label" : "estimated",
+    assumptionNote,
+    readQuality,
+    source: image ? "photo" : "text",
+    ingredientsVisible: !!image && parsed.ingredientsVisible === true,
     flags: avoid.length ? flags : [],
-    values: cleanValues(parsed.values, tracked),
-    confidence,
+    values,
   });
 }
