@@ -28,11 +28,15 @@ function errorJson(status: number, type: string, message: string) {
  * a canvas first (max 1280px, JPEG/WebP ~0.78) and sends which nutrients the
  * user tracks; the reply carries values for only those nutrients.
  *
+ * No mode to pick: a photo of real food never needs a label or ingredients
+ * list, and a label photo is still read exactly.
+ *
  * Reply: { name, itemName, servingDescription, servingSize, isLabel,
- *   confidence: "exact_label" | "estimated", assumptionNote, readQuality,
+ *   confidence: "exact_label" | "estimated", estimateNote, readQuality,
  *   values: { <key>: number }, ...the same values flattened (calories, protein…),
  *   ingredientsVisible, flags }
- * itemName / servingSize are kept as aliases of name / servingDescription.
+ * itemName / servingSize are kept as aliases of name / servingDescription,
+ * and assumptionNote as an alias of estimateNote.
  */
 export async function POST(request: Request) {
   const raw = await request.text();
@@ -76,8 +80,8 @@ export async function POST(request: Request) {
   const valuesRule =
     `\nReport values ONLY for these nutrient keys: ${describeTracked(tracked)}. Use the unit given for each key.`;
   const shape =
-    '\nRespond with ONLY JSON shaped like {"name": string, "servingDescription": string, "isLabel": boolean, "ingredientsVisible": boolean, "assumptionNote": string, "values": {"<key>": number}, "flags": [{"ingredient": string, "matches": string (which avoid item), "amount": string}], "readQuality": "high"|"medium"|"low"}.' +
-    ' "assumptionNote" is one short plain-English sentence (under 120 characters) saying exactly what portion the numbers are for, e.g. "Estimated for 1 medium (~3-inch) homemade chocolate chip cookie" or "Per 1 serving as printed on the label (2 cookies, 28 g)".' +
+    '\nRespond with ONLY JSON shaped like {"name": string, "servingDescription": string, "isLabel": boolean, "ingredientsVisible": boolean, "estimateNote": string, "values": {"<key>": number}, "flags": [{"ingredient": string, "matches": string (which avoid item), "amount": string}], "readQuality": "high"|"medium"|"low"}.' +
+     ' "estimateNote" is one short, friendly, plain-English sentence (under 100 characters, no jargon) saying what portion the numbers are for, e.g. "Rough estimate for 1 medium homemade chocolate chip cookie" or "From the label, for 1 serving (2 cookies)".' +
     ' "readQuality" is how sure you are: "low" if the photo is blurry or the description is vague.';
 
   let content: ClaudeContent[];
@@ -86,11 +90,11 @@ export async function POST(request: Request) {
       ? `\nThe user must avoid: ${JSON.stringify(avoid)}. If an ingredients list is visible, read it carefully and list every ingredient that is, contains, or is a common hidden source of anything on that list (e.g. "whey" for dairy, "malt" for gluten, "corn syrup" variants for high fructose corn syrup). For each, give "amount" only if the package states it; otherwise use exactly ${JSON.stringify(NOT_LISTED)}. Also flag "may contain" / "made in a facility with" warnings that match. For a plain food photo, list likely matches and say "Not on a label — likely ingredient" as the amount. Never guess amounts.`
       : "";
     const prompt =
-      "This photo shows EITHER a packaged food's Nutrition Facts label (and maybe its Ingredients list), OR actual food: a homemade or unwrapped item, a snack, or a plated meal (e.g. a cookie, a bowl of soup, a sandwich)." +
+      "This photo was taken by someone logging what they ate. Most often it shows actual food: a homemade or unwrapped item, a snack, or a plated meal (e.g. a cookie, a sandwich, a bowl of soup, a slice of pizza). Sometimes it shows a packaged food's Nutrition Facts label instead. Never require a label or ingredients list." +
       (note ? ` The user adds: ${JSON.stringify(note)}.` : "") +
       "\nFirst decide which it is. Set \"isLabel\": true ONLY if a printed Nutrition Facts panel is readable; otherwise false." +
       "\nIf it is a label: read the values for ONE serving exactly as printed. Copy each printed number exactly; omit a key the label doesn't list rather than guessing." +
-      "\nIf it is actual food: identify the food, visually estimate the portion shown (use plate, utensils or hands for scale), and estimate nutrition for that whole portion from standard USDA / culinary averages for a typical homemade version. Give a best estimate for every requested key." +
+      "\nIf it is actual food: identify it, judge roughly how big the portion shown is (use plate, utensils or hands for scale), and give a friendly, realistic general estimate for that whole portion from standard USDA / culinary food averages. Give a best estimate for every requested key; never leave one out just because there is no label." +
       valuesRule +
       avoidRule +
       shape +
@@ -153,11 +157,11 @@ export async function POST(request: Request) {
   const readQuality = ["high", "medium", "low"].includes(quality) ? quality : "medium";
   const servingDescription = String(parsed.servingDescription ?? parsed.servingSize ?? "").trim().slice(0, 60);
   const values = cleanValues(parsed.values, tracked);
-  const assumptionNote =
-    String(parsed.assumptionNote ?? "").replace(/\s+/g, " ").trim().slice(0, 160) ||
+  const estimateNote =
+    String(parsed.estimateNote ?? parsed.assumptionNote ?? "").replace(/\s+/g, " ").trim().slice(0, 160) ||
     (isLabel
-      ? `Per 1 serving as printed on the label${servingDescription ? ` (${servingDescription})` : ""}`
-      : `Estimated for ${servingDescription || "1 standard serving"}`);
+      ? `From the label, for 1 serving${servingDescription ? ` (${servingDescription})` : ""}`
+      : `Rough estimate for ${servingDescription || "1 standard serving"}`);
   return NextResponse.json({
     ...values,
     name,
@@ -166,7 +170,8 @@ export async function POST(request: Request) {
     servingSize: servingDescription,
     isLabel,
     confidence: isLabel ? "exact_label" : "estimated",
-    assumptionNote,
+    estimateNote,
+    assumptionNote: estimateNote,
     readQuality,
     source: image ? "photo" : "text",
     ingredientsVisible: !!image && parsed.ingredientsVisible === true,

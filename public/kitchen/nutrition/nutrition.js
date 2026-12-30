@@ -12,8 +12,7 @@
   var ui = null;
   var keepSettings = false;
   var viewDay = K.dateKey();
-  var MULTIPLIERS = [0.5, 1, 1.5, 2, 3];
-
+  
   function shiftDay(day, delta){
     var p = day.split("-");
     var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
@@ -30,51 +29,66 @@
 
   function build(){
     var d = K.makeDialog("nutritionDialog", "📊 Nutrition Tracker");
+    d.dlg.classList.add("ks-nt");
     var body = d.body;
+
+    // ---- Today at a glance ----
+    var glance = el("div", { className: "ks-nt-glance" });
+    var dayBanner = el("div", { className: "ks-nt-daybanner" });
+    var allProgress = el("div", { className: "ks-progress-list" });
+    var allDetails = el("details", { className: "ks-details ks-nt-more" }, [
+      el("summary", { text: "📊 See all my nutrients" }),
+      el("div", { className: "ks-nt-more-body" }, [allProgress])
+    ]);
+
+    // ---- "What did you eat?" ----
+    // capture="environment" opens the camera straight away.
+    var fileInput = el("input", { type: "file", accept: "image/*", capture: "environment", className: "ks-file", id: "ksNutritionPhoto" });
+    var scanBtn = el("label", { className: "ks-btn ks-nt-photo", "for": "ksNutritionPhoto", role: "button", tabindex: "0", text: "📷 Take a Photo" });
+    scanBtn.addEventListener("keydown", function(ev){ if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); fileInput.click(); } });
+    var typeIn = el("textarea", { rows: "2", className: "ks-input ks-nt-type", maxlength: "200", id: "ksNutritionType", placeholder: "Example: 1 homemade chocolate chip cookie", "aria-label": "Type what you ate", enterkeyhint: "go", autocomplete: "off" });
+    var typeBtn = button("Get Estimate", { onClick: function(){ estimateText(typeIn.value); } });
+    typeBtn.classList.add("ks-nt-estimate");
+    typeIn.addEventListener("keydown", function(ev){ if(ev.key === "Enter"){ ev.preventDefault(); typeBtn.click(); } });
+    var manualBtn = button("✏️ Type in the numbers myself", { variant: "quiet", onClick: function(){ showConfirm({ itemName: "", servingSize: "", values: {}, source: "manual" }); } });
+    var status = el("div", { className: "ks-status ks-nt-status", role: "status", "aria-live": "polite" });
+    var eatCard = el("div", { className: "ks-card ks-nt-eat" }, [
+      el("h3", { className: "ks-nt-title", text: "What did you eat?" }),
+      el("p", { className: "ks-nt-help", text: "Take a quick photo of your food OR type it below for a general estimate." }),
+      el("div", { className: "ks-nt-actions" }, [
+        el("div", { className: "ks-nt-action" }, [fileInput, scanBtn]),
+        el("div", { className: "ks-nt-action" }, [typeIn, typeBtn])
+      ]),
+      status,
+      manualBtn
+    ]);
+
+    var confirmWrap = el("div", { className: "ks-confirm-wrap" });
+
+    // ---- Tucked away ----
+    var logList = el("ul", { className: "ks-log" });
+    var logSummary = el("summary", { text: "🍽️ What I ate today" });
+    var logDetails = el("details", { className: "ks-details ks-nt-more" }, [logSummary, el("div", { className: "ks-nt-more-body" }, [logList])]);
 
     var dayNav = el("div", { className: "ks-daynav" });
     var prev = button("‹", { label: "Previous day", onClick: function(){ viewDay = shiftDay(viewDay, -1); render(); } });
     var dayText = el("div", { className: "ks-daynav-label" });
     var next = button("›", { label: "Next day", onClick: function(){ viewDay = shiftDay(viewDay, 1); render(); } });
     dayNav.appendChild(prev); dayNav.appendChild(dayText); dayNav.appendChild(next);
+    var dayDetails = el("details", { className: "ks-details ks-nt-more" }, [el("summary", { text: "📅 Look at another day" }), el("div", { className: "ks-nt-more-body" }, [dayNav])]);
 
-    // No "capture": phones then offer Take Photo or Photo Library, so a saved photo can be used too.
-    var fileInput = el("input", { type: "file", accept: "image/*", className: "ks-file", id: "ksNutritionPhoto" });
-    var scanBtn = el("label", { className: "ks-btn ks-btn-hero", "for": "ksNutritionPhoto", role: "button", tabindex: "0", text: "📷 Open Camera or Photos" });
-    var scanHint = el("div", { className: "ks-hint", text: "Snap a nutrition label OR a photo of your food/plate for an estimate." });
-    var typeIn = el("textarea", { className: "ks-input ks-type-food", rows: "2", maxlength: "200", id: "ksNutritionType", placeholder: "e.g., 1 homemade chocolate chip cookie, 2 scrambled eggs with toast, bowl of chili...", "aria-label": "Type what you ate" });
-    var typeBtn = button("✨ Estimate Nutrition", { variant: "hero", onClick: function(){ estimateText(typeIn.value); } });
-    typeIn.addEventListener("keydown", function(ev){ if(ev.key === "Enter" && !ev.shiftKey){ ev.preventDefault(); typeBtn.click(); } });
-    var photoOption = el("div", { className: "ks-entry-option", role: "group", "aria-labelledby": "ksEntryPhotoTitle" }, [
-      el("div", { className: "ks-entry-title", id: "ksEntryPhotoTitle", text: "📸 Take / Upload Photo" }),
-      scanHint, fileInput, scanBtn
-    ]);
-    var typeOption = el("div", { className: "ks-entry-option", role: "group", "aria-labelledby": "ksEntryTypeTitle" }, [
-      el("label", { className: "ks-entry-title", id: "ksEntryTypeTitle", "for": "ksNutritionType", text: "⌨️ Type What You Ate" }),
-      typeIn, typeBtn
-    ]);
-    scanBtn.addEventListener("keydown", function(ev){ if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); fileInput.click(); } });
-    var manualBtn = button("✏️ Quick manual entry", { variant: "soft", onClick: function(){ showConfirm({ itemName: "", servingSize: "", values: {}, source: "manual" }); } });
-    var status = el("div", { className: "ks-status", role: "status", "aria-live": "polite" });
-
-    var confirmWrap = el("div", { className: "ks-confirm-wrap" });
-    var progress = el("div", { className: "ks-progress-list" });
-    var logList = el("ul", { className: "ks-log" });
-    var settingsDetails = el("details", { className: "ks-details" });
-    settingsDetails.appendChild(el("summary", { text: "⚙️ Choose what to track & daily goals" }));
+    var settingsDetails = el("details", { className: "ks-details ks-nt-more" });
+    settingsDetails.appendChild(el("summary", { text: "⚙️ Settings: what to track & daily goals" }));
     var settingsBody = el("div", { className: "ks-settings" });
     settingsDetails.appendChild(settingsBody);
 
-    body.appendChild(dayNav);
-    body.appendChild(el("h3", { className: "ks-h3", text: "Scan Food or Label" }));
-    body.appendChild(el("div", { className: "ks-entry" }, [photoOption, typeOption]));
-    body.appendChild(el("div", { className: "ks-row ks-row-stack" }, [manualBtn]));
-    body.appendChild(status);
+    body.appendChild(dayBanner);
+    body.appendChild(glance);
+    body.appendChild(eatCard);
     body.appendChild(confirmWrap);
-    body.appendChild(el("h3", { className: "ks-h3", text: "Progress" }));
-    body.appendChild(progress);
-    body.appendChild(el("h3", { className: "ks-h3", text: "Logged" }));
-    body.appendChild(logList);
+    body.appendChild(allDetails);
+    body.appendChild(logDetails);
+    body.appendChild(dayDetails);
     body.appendChild(settingsDetails);
 
     fileInput.addEventListener("change", function(){
@@ -83,7 +97,7 @@
       if(file) scanPhoto(file);
     });
 
-    ui = { d: d, fileInput: fileInput, dayText: dayText, next: next, status: status, confirmWrap: confirmWrap, progress: progress, logList: logList, settingsBody: settingsBody, scanBtn: scanBtn, typeIn: typeIn, typeBtn: typeBtn };
+    ui = { d: d, fileInput: fileInput, dayText: dayText, next: next, status: status, confirmWrap: confirmWrap, glance: glance, dayBanner: dayBanner, progress: allProgress, logList: logList, logSummary: logSummary, settingsBody: settingsBody, scanBtn: scanBtn, typeIn: typeIn, typeBtn: typeBtn };
     K.on("kitchen:logs-changed", function(){ if(ui.d.dlg.open) render(); });
     K.on("kitchen:goals-changed", function(){ if(ui.d.dlg.open) render(); });
   }
@@ -94,8 +108,8 @@
     K.ensureAccess("Nutrition Photo Scanner").then(function(ok){
       if(!ok){ ui.status.textContent = "Photo scans come with Oh Stuffing Pro. Manual entry is always free."; return; }
       var t = K.trackedForApi();
-      if(!t.length){ ui.status.textContent = "Turn on at least one nutrient below first."; return; }
-      ui.status.textContent = "Reading your photo… this can take up to 30 seconds.";
+      if(!t.length){ ui.status.textContent = "Choose what to track in ⚙️ Settings below first."; return; }
+      ui.status.textContent = "Looking at your photo… this can take up to 30 seconds.";
       ui.scanBtn.classList.add("ks-busy");
       var app = K.app();
       var compress = app ? app.compressImage(file, 1280, 0.78) : Promise.reject(new Error("App not ready"));
@@ -122,7 +136,7 @@
     K.ensureAccess("Nutrition Estimator").then(function(ok){
       if(!ok){ ui.status.textContent = "AI estimates come with Oh Stuffing Pro. Manual entry is always free."; return; }
       var t = K.trackedForApi();
-      if(!t.length){ ui.status.textContent = "Turn on at least one nutrient below first."; return; }
+      if(!t.length){ ui.status.textContent = "Choose what to track in ⚙️ Settings below first."; return; }
       ui.status.textContent = "Estimating… this can take up to 30 seconds.";
       ui.typeBtn.classList.add("ks-busy");
       return K.api("/api/nutrition-scan", { text: text.slice(0, 200), tracked: t, avoid: K.avoidList() }).then(function(res){
@@ -141,7 +155,7 @@
   /** Photo or typed AI reply → confirmation card. */
   function showEstimate(res, source){
     var isLabel = res.isLabel === true && res.confidence !== "estimated";
-    ui.status.textContent = isLabel ? "Read the label. Check the numbers, then log it." : "Here's our best estimate. Adjust anything, then log it.";
+    ui.status.textContent = "";
     showConfirm({
       itemName: res.name || res.itemName,
       servingSize: res.servingDescription || res.servingSize,
@@ -149,7 +163,7 @@
       readQuality: res.readQuality,
       isLabel: isLabel,
       estimated: !isLabel,
-      assumptionNote: res.assumptionNote || "",
+      estimateNote: res.estimateNote || res.assumptionNote || "",
       ingredientsVisible: !!res.ingredientsVisible,
       flags: res.flags || [],
       source: source
@@ -173,43 +187,53 @@
     if(draft.source === "scan" && K.avoidList().length && !draft.ingredientsVisible && !(draft.flags && draft.flags.length)){
       if(status === "fits") status = "caution";
       reasons.push(draft.isLabel
-        ? "We couldn't see an ingredients list to check your avoid list. Snap the ingredients too, or check the package."
-        : "This is an estimate from a photo, so we can't see every ingredient. Check the recipe against your avoid list.");
+        ? "We couldn't see the ingredients, so check the package against your avoid list."
+        : "We can't see every ingredient in a photo. Check the recipe against your avoid list.");
     }
     if(draft.source === "typed" && K.avoidList().length && !(draft.flags && draft.flags.length)){
       if(status === "fits") status = "caution";
-      reasons.push("This is an estimate from your description. Check the recipe against your avoid list.");
+      reasons.push("We can't know every ingredient from a description. Check the recipe against your avoid list.");
     }
     if(draft.readQuality === "low"){
       if(status === "fits") status = "caution";
-      reasons.push(draft.source === "typed" ? "That description was a bit vague. Please check the numbers." : "The photo was hard to read. Please check the numbers.");
+      reasons.push(draft.source === "typed" ? "That was a little hard to pin down, so this is a rough guess." : "The photo was hard to see, so this is a rough guess.");
     }
     return { status: status, reasons: reasons };
   }
 
+  /** Size buttons. A label scan is per printed serving, so it gets serving counts instead. */
+  var SIZES = [{ label: "Small", m: 0.75 }, { label: "Medium", m: 1 }, { label: "Large", m: 1.5 }];
+  var LABEL_SIZES = [{ label: "½ serving", m: 0.5 }, { label: "1 serving", m: 1 }, { label: "2 servings", m: 2 }];
+
   function showConfirm(draft){
     var t = K.tracked();
     var servings = 1;
+    var sizeLabel = "";
     var wrap = ui.confirmWrap;
     wrap.innerHTML = "";
     var isScan = draft.source === "scan" || draft.source === "typed";
-    var card = el("div", { className: "ks-card ks-confirm" });
-    var head = el("div", { className: "ks-confirm-head" }, [
-      el("h3", { className: "ks-h3", text: isScan ? (draft.source === "typed" ? "Estimate" : "Scan result") : "Add food" })
-    ]);
+    var approx = isScan && draft.estimated ? "~" : "";
+    var card = el("div", { className: "ks-card ks-confirm ks-nt-result" });
+    if(!isScan) card.appendChild(el("h3", { className: "ks-nt-title", text: "Add food" }));
+
+    var nameIn = el("textarea", { rows: "2", maxlength: "80", className: "ks-input ks-nt-name", value: draft.itemName || "", placeholder: "What did you eat?", "aria-label": "Food name (tap to change)" });
+    nameIn.addEventListener("keydown", function(ev){ if(ev.key === "Enter"){ ev.preventDefault(); } });
+    card.appendChild(nameIn);
     if(isScan){
-      head.appendChild(draft.estimated
-        ? el("span", { className: "ks-src-badge ks-src-estimated", text: "≈ Estimated" })
-        : el("span", { className: "ks-src-badge ks-src-label", text: "✓ From Label" }));
+      card.appendChild(el("div", { className: "ks-nt-tagrow" }, [
+        draft.estimated
+          ? el("span", { className: "ks-src-badge ks-src-estimated", text: "≈ Estimated" })
+          : el("span", { className: "ks-src-badge ks-src-label", text: "✓ From Label" })
+      ]));
+      if(draft.estimateNote) card.appendChild(el("div", { className: "ks-nt-note", text: draft.estimateNote }));
     }
-    card.appendChild(head);
 
     var fitBox = el("div", { className: "ks-fit", role: "status", "aria-live": "polite" });
     if(isScan) card.appendChild(fitBox);
 
     if(draft.flags && draft.flags.length){
       var flagBox = el("div", { className: "ks-flags" });
-      flagBox.appendChild(el("div", { className: "ks-flags-title", text: "⚠️ Flagged ingredients" }));
+      flagBox.appendChild(el("div", { className: "ks-flags-title", text: "⚠️ May contain something you avoid" }));
       draft.flags.forEach(function(f){
         flagBox.appendChild(el("div", { className: "ks-flag" }, [
           el("span", { className: "ks-flag-badge", text: "AVOID" }),
@@ -223,20 +247,15 @@
       card.appendChild(flagBox);
     }
 
-    var nameIn = el("input", { type: "text", className: "ks-input", value: draft.itemName || "", placeholder: "What is it?", "aria-label": "Food name" });
-    var servingIn = el("input", { type: "text", className: "ks-input", value: draft.servingSize || "", placeholder: "Serving size (optional), e.g. 1 cup (240 ml)", "aria-label": "Serving size" });
-    card.appendChild(el("label", { className: "ks-label", text: "Food" }));
-    card.appendChild(nameIn);
-    if(isScan && draft.assumptionNote) card.appendChild(el("div", { className: "ks-assume" + (draft.estimated ? " ks-assume-est" : ""), text: draft.assumptionNote }));
-    card.appendChild(el("label", { className: "ks-label", text: "Serving size" }));
-    card.appendChild(servingIn);
-
-    card.appendChild(el("label", { className: "ks-label", text: "How many servings?" }));
-    var seg = el("div", { className: "ks-seg", role: "group", "aria-label": "Servings" });
-    var segBtns = MULTIPLIERS.map(function(m){
-      var b = button(m + "x", { pressed: m === 1, label: m + " servings", onClick: function(){
-        servings = m;
-        segBtns.forEach(function(x, i){ x.setAttribute("aria-pressed", MULTIPLIERS[i] === m ? "true" : "false"); });
+    // Size: one tap, no decimals.
+    var sizes = isScan && draft.isLabel ? LABEL_SIZES : SIZES;
+    card.appendChild(el("div", { className: "ks-nt-label", text: isScan && draft.isLabel ? "How much did you have?" : "How big was it?" }));
+    var seg = el("div", { className: "ks-seg ks-nt-sizes", role: "group", "aria-label": "Portion size" });
+    var segBtns = sizes.map(function(s){
+      var b = button(s.label, { pressed: s.m === 1, onClick: function(){
+        servings = s.m;
+        sizeLabel = s.m === 1 ? "" : s.label;
+        segBtns.forEach(function(x, i){ x.setAttribute("aria-pressed", sizes[i].m === s.m ? "true" : "false"); });
         update();
       } });
       seg.appendChild(b);
@@ -244,80 +263,82 @@
     });
     card.appendChild(seg);
 
-    card.appendChild(el("div", { className: "ks-label", text: "Per serving" + (isScan ? (draft.isLabel ? " (from the label — tap a number to fix it)" : " (estimated — tap a number to fix it)") : "") }));
+    // Big, plain rows for tracked nutrients only.
     var usedToday = K.sumValues(K.logsFor(viewDay).map(function(e){ return e.values; }));
     var rows = [];
-    var grid = el("div", { className: "ks-allow-list" });
-    if(!t.length) grid.appendChild(el("div", { className: "ks-hint", text: "You're not tracking any nutrients yet. Turn some on under “Choose what to track”." }));
+    var big = el("div", { className: "ks-nt-values" });
+    var editGrid = el("div", { className: "ks-nt-edit" });
+    if(!t.length) big.appendChild(el("div", { className: "ks-hint", text: "You're not tracking anything yet. Open ⚙️ Settings below to choose." }));
     t.forEach(function(n){
       var v = draft.values && draft.values[n.key];
-      var input = el("input", { type: "number", inputmode: "decimal", min: "0", step: "any", className: "ks-input ks-num", value: v == null ? "" : String(v), placeholder: "—", "aria-label": n.label + " per serving" });
-      var math = el("div", { className: "ks-allow-math" });
-      var fill = el("div", { className: "ks-bar-fill" });
-      var usedFill = el("div", { className: "ks-bar-used" });
-      var bar = el("div", { className: "ks-bar ks-bar-stack" }, [usedFill, fill]);
-      var row = { key: n.key, label: n.label, unit: n.unit, goal: n.goal, mode: n.mode, used: usedToday[n.key] || 0, per: 0, input: input, math: math, fill: fill, usedFill: usedFill, bar: bar };
+      var input = el("input", { type: "number", inputmode: "decimal", min: "0", step: "any", className: "ks-input ks-num", value: v == null ? "" : String(v), placeholder: "—", "aria-label": n.label + " for a medium portion" });
+      var valueEl = el("span", { className: "ks-nt-value" });
+      var sub = el("div", { className: "ks-nt-sub" });
+      var row = { key: n.key, label: n.label, unit: n.unit, goal: n.goal, mode: n.mode, used: usedToday[n.key] || 0, per: 0, input: input, valueEl: valueEl, sub: sub };
       input.addEventListener("input", update);
       rows.push(row);
-      var box = el("div", { className: "ks-allow" }, [
-        el("label", { className: "ks-nutrient-row" }, [
-          el("span", { className: "ks-nutrient-name", text: n.label + (n.unit ? " (" + n.unit + ")" : "") }),
-          input
-        ]),
-        math,
-        n.goal > 0 ? bar : null
+      row.box = el("div", { className: "ks-nt-vrow" }, [
+        el("div", { className: "ks-nt-vtop" }, [el("span", { className: "ks-nt-vname", text: n.label }), valueEl]),
+        sub
       ]);
-      row.box = box;
-      grid.appendChild(box);
+      big.appendChild(row.box);
+      editGrid.appendChild(el("label", { className: "ks-nutrient-row" }, [
+        el("span", { className: "ks-nutrient-name", text: n.label + (n.unit ? " (" + n.unit + ")" : "") }),
+        input
+      ]));
     });
-    card.appendChild(grid);
+    card.appendChild(big);
+
+    var servingIn = el("input", { type: "text", className: "ks-input", value: draft.servingSize || "", placeholder: "e.g. 1 cup", "aria-label": "Portion description" });
+    var editDetails = el("details", { className: "ks-details ks-nt-more" }, [
+      el("summary", { text: isScan ? "✏️ Change the numbers" : "✏️ Type the numbers" }),
+      el("div", { className: "ks-nt-more-body" }, [
+        el("div", { className: "ks-hint", text: "Numbers for a " + (isScan && draft.isLabel ? "1-serving" : "medium") + " portion." }),
+        editGrid,
+        el("label", { className: "ks-nt-label", text: "Portion (optional)" }),
+        servingIn
+      ])
+    ]);
+    if(!isScan) editDetails.open = true;
+    card.appendChild(editDetails);
 
     function update(){
       rows.forEach(function(r){
         var n = parseFloat(r.input.value);
-        r.per = isFinite(n) && n >= 0 ? n : 0;
-        var has = r.input.value !== "" && isFinite(n);
+        var has = r.input.value !== "" && isFinite(n) && n >= 0;
+        r.per = has ? n : 0;
         var add = r.per * servings;
         var total = r.used + add;
-        var u = r.unit ? " " + r.unit : "";
-        var line = "Today " + K.fmt(r.used) + " + this " + (has ? K.fmt(add) : "—") + " = " + K.fmt(total) + u;
-        var over = false;
-        if(r.goal > 0){
-          if(r.mode === "limit"){
-            var left = r.goal - total;
-            over = left < 0;
-            line += over ? " · ⚠️ " + K.fmt(-left) + u + " over your " + K.fmt(r.goal) + u + " limit" : " · " + K.fmt(left) + u + " left today";
-          } else {
-            var togo = r.goal - total;
-            line += togo > 0 ? " · " + K.fmt(togo) + u + " to reach your goal" : " · ✓ goal reached";
-          }
-          r.usedFill.style.width = Math.min(100, r.used / r.goal * 100) + "%";
-          r.fill.style.width = Math.max(0, Math.min(100, total / r.goal * 100) - Math.min(100, r.used / r.goal * 100)) + "%";
-          r.fill.className = "ks-bar-fill" + (over ? " ks-over" : "");
-        }
-        if(!has && isScan) line = draft.isLabel ? "Not listed on the label. Type it in if you know it." : "No estimate for this one. Type it in if you know it.";
-        r.math.textContent = line;
-        r.box.classList.toggle("ks-allow-over", over);
+        var u = r.unit && r.unit !== "kcal" ? " " + r.unit : "";
+        r.valueEl.textContent = has ? approx + K.fmt(add) + u : "—";
+        var over = r.mode === "limit" && r.goal > 0 && total > r.goal;
+        var line;
+        if(!has) line = "Not known. Tap “" + (isScan ? "Change the numbers" : "Type the numbers") + "” if you know it.";
+        else if(r.goal > 0) line = "Today after this: " + K.fmt(total) + " of " + K.fmt(r.goal) + u + (over ? " ⚠️ over your limit" : "");
+        else line = "Today after this: " + K.fmt(total) + u;
+        r.sub.textContent = line;
+        r.box.classList.toggle("ks-nt-over", over);
       });
       if(isScan){
         var fit = fitStatus(draft, rows, servings);
-        var label = { fits: "✅ Fits your rules", caution: "⚠️ Caution", avoid: "⛔ Avoid — matches your avoid list" }[fit.status];
+        // Stay calm when all is well: only speak up for a caution or an avoid.
+        fitBox.hidden = fit.status === "fits";
         fitBox.className = "ks-fit ks-fit-" + fit.status;
         fitBox.innerHTML = "";
-        fitBox.appendChild(el("div", { className: "ks-fit-title", text: label }));
+        fitBox.appendChild(el("div", { className: "ks-fit-title", text: { fits: "", caution: "⚠️ Heads up", avoid: "⛔ Matches your avoid list" }[fit.status] }));
         fit.reasons.forEach(function(r){ fitBox.appendChild(el("div", { className: "ks-fit-reason", text: r })); });
       }
     }
     update();
 
-    if(isScan) card.appendChild(el("div", { className: "ks-safety", text: draft.estimated
-      ? "AI estimate from typical recipes and portions — real numbers vary. Please double-check for severe allergies or medical diets."
-      : "AI-read estimate — please verify physical packaging for severe allergies or medical diets." }));
+    if(isScan) card.appendChild(el("div", { className: "ks-nt-fine", text: draft.estimated
+      ? "A general estimate. Real food varies, so double-check if you have allergies or a medical diet."
+      : "Read from the label. Please check the package if you have allergies or a medical diet." }));
 
     var msg = el("div", { className: "ks-status", role: "status", "aria-live": "polite" });
-    var save = button("✅ Log Food" + (viewDay === K.dateKey() ? "" : " to " + dayLabel(viewDay)), { variant: "primary", onClick: function(){
-      var name = nameIn.value.trim();
-      if(!name){ msg.textContent = "Add a name for this food."; nameIn.focus(); return; }
+    var save = button("✓ Add to " + (viewDay === K.dateKey() ? "Today" : dayLabel(viewDay)), { variant: "primary", onClick: function(){
+      var name = nameIn.value.replace(/\s+/g, " ").trim();
+      if(!name){ msg.textContent = "Type what the food is first."; nameIn.focus(); return; }
       var base = {}, values = {};
       rows.forEach(function(r){
         if(r.input.value === "" || !isFinite(parseFloat(r.input.value))) return;
@@ -328,6 +349,7 @@
         itemName: name.slice(0, 80),
         servingSize: servingIn.value.trim().slice(0, 60),
         multiplier: servings,
+        size: sizeLabel,
         perServing: base,
         values: values,
         flagged: (draft.flags || []).map(function(f){ return f.ingredient; }).slice(0, 10),
@@ -335,17 +357,20 @@
         source: draft.source || "manual"
       });
       wrap.innerHTML = "";
-      ui.status.textContent = "Logged “" + name + "” (" + servings + " serving" + (servings === 1 ? "" : "s") + ").";
+      ui.status.textContent = "✓ Added “" + name + "”.";
+      try{ ui.glance.scrollIntoView({ block: "start", behavior: "smooth" }); }catch(e){}
     } });
-    var pantry = button("🧺 Save to Pantry", { variant: "soft", onClick: function(){
-      var name = nameIn.value.trim();
-      if(!name){ msg.textContent = "Add a name first."; nameIn.focus(); return; }
+    save.classList.add("ks-nt-add");
+    var cancel = button("Cancel", { variant: "quiet", onClick: function(){ wrap.innerHTML = ""; ui.status.textContent = ""; } });
+    var pantry = button("🧺 Save to Pantry", { variant: "quiet", onClick: function(){
+      var name = nameIn.value.replace(/\s+/g, " ").trim();
+      if(!name){ msg.textContent = "Type what the food is first."; nameIn.focus(); return; }
       var app = K.app();
       if(app && app.saveToPantry(name)) msg.textContent = "Saved “" + name + "” to What's My Stock.";
     } });
-    var cancel = button("Cancel", { variant: "quiet", onClick: function(){ wrap.innerHTML = ""; ui.status.textContent = ""; } });
     card.appendChild(msg);
-    card.appendChild(el("div", { className: "ks-actions" }, [save, pantry, cancel]));
+    card.appendChild(save);
+    card.appendChild(el("div", { className: "ks-nt-quiet" }, [cancel, pantry]));
     wrap.appendChild(card);
     setTimeout(function(){
       try{ card.scrollIntoView({ block: "start", behavior: "smooth" }); }catch(e){}
@@ -357,15 +382,50 @@
   function render(){
     if(!ui) return;
     var today = K.dateKey();
+    var isToday = viewDay === today;
     ui.dayText.textContent = dayLabel(viewDay);
     ui.next.disabled = viewDay >= today;
     var t = K.tracked();
     var entries = K.logsFor(viewDay);
     var totals = K.sumValues(entries.map(function(e){ return e.values; }));
 
+    // Looking at another day: say so plainly, with a way back.
+    ui.dayBanner.innerHTML = "";
+    ui.dayBanner.hidden = isToday;
+    if(!isToday){
+      ui.dayBanner.appendChild(el("span", { text: "Showing " + dayLabel(viewDay) }));
+      ui.dayBanner.appendChild(button("Back to today", { variant: "soft", onClick: function(){ viewDay = K.dateKey(); render(); } }));
+    }
+
+    // Big at-a-glance number: calories if tracked, otherwise the first thing tracked.
+    ui.glance.innerHTML = "";
+    var hero = t.filter(function(n){ return n.key === "calories"; })[0] || t[0];
+    if(!hero){
+      ui.glance.appendChild(el("div", { className: "ks-nt-glance-label", text: "Nothing is being tracked yet. Open ⚙️ Settings below." }));
+    } else {
+      var have = totals[hero.key] || 0;
+      var u = hero.unit && hero.unit !== "kcal" ? " " + hero.unit : "";
+      var over = hero.mode === "limit" && hero.goal > 0 && have > hero.goal;
+      var pct = hero.goal > 0 ? Math.min(100, Math.round(have / hero.goal * 100)) : 0;
+      ui.glance.appendChild(el("div", { className: "ks-nt-glance-num" }, [
+        el("strong", { text: K.fmt(have) }),
+        hero.goal > 0 ? el("span", { text: " / " + K.fmt(hero.goal) + u }) : el("span", { text: u })
+      ]));
+      ui.glance.appendChild(el("div", { className: "ks-nt-glance-label", text: hero.label + " " + (isToday ? "today" : "on " + dayLabel(viewDay)) }));
+      if(hero.goal > 0){
+        ui.glance.appendChild(el("div", { className: "ks-nt-bar", role: "progressbar", "aria-label": hero.label + (isToday ? " today" : ""), "aria-valuemin": "0", "aria-valuemax": String(hero.goal), "aria-valuenow": String(Math.round(have)) }, [
+          el("div", { className: "ks-nt-bar-fill" + (over ? " ks-over" : ""), style: "width:" + pct + "%" })
+        ]));
+        var left = hero.goal - have;
+        ui.glance.appendChild(el("div", { className: "ks-nt-glance-sub", text: hero.mode === "limit"
+          ? (over ? "⚠️ " + K.fmt(-left) + u + " over your limit" : K.fmt(left) + u + " left")
+          : (left > 0 ? K.fmt(left) + u + " to go" : "✓ Goal reached") }));
+      }
+    }
+
     ui.progress.innerHTML = "";
     if(!t.length){
-      ui.progress.appendChild(el("div", { className: "ks-hint", text: "Nothing is being tracked. Open “Choose what to track” below." }));
+      ui.progress.appendChild(el("div", { className: "ks-hint", text: "Nothing is being tracked. Open ⚙️ Settings below." }));
     }
     t.forEach(function(n){
       var have = totals[n.key] || 0;
@@ -383,12 +443,14 @@
       ]));
     });
 
+    ui.logSummary.textContent = "🍽️ What I ate " + (isToday ? "today" : "on " + dayLabel(viewDay)) + " (" + entries.length + ")";
     ui.logList.innerHTML = "";
     if(!entries.length){
-      ui.logList.appendChild(el("li", { className: "ks-hint", text: "Nothing logged " + (viewDay === today ? "today" : "this day") + " yet." }));
+      ui.logList.appendChild(el("li", { className: "ks-hint", text: "Nothing added " + (isToday ? "today" : "this day") + " yet." }));
     }
     entries.forEach(function(e){
-      var meta = [e.servingSize, e.multiplier && e.multiplier !== 1 ? e.multiplier + "x portion" : "", e.source === "scan" ? (e.estimated ? "📸 photo estimate" : "📸 scanned") : (e.source === "typed" ? "⌨️ estimated" : (e.source === "meal" ? "🥗 meal idea" : ""))].filter(Boolean).join(" · ");
+      var portion = e.size || (e.multiplier && e.multiplier !== 1 ? e.multiplier + "x portion" : "");
+      var meta = [e.servingSize, portion, e.source === "scan" ? (e.estimated ? "📷 photo estimate" : "📷 from label") : (e.source === "typed" ? "≈ estimated" : (e.source === "meal" ? "🥗 meal idea" : ""))].filter(Boolean).join(" · ");
       ui.logList.appendChild(el("li", { className: "ks-log-item" }, [
         el("div", { className: "ks-log-main" }, [
           el("div", { className: "ks-log-name", text: e.itemName }),
