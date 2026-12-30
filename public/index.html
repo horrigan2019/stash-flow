@@ -1032,6 +1032,7 @@
       <div id="moreFeaturesMenu" class="more-menu" hidden>
         <div class="more-menu-label">More features</div>
         <button class="chip-btn" id="addAisleBtn" type="button">➕ Add aisle</button>
+        <button class="chip-btn" id="menuInstallBtn" type="button">📲 Add to Home Screen</button>
         <button class="chip-btn" id="mealPlanBtn" type="button">🍽️ Meal Planning</button>
         <button class="chip-btn" id="sendStoreBtn" type="button">🛒 Send to my store</button>
         <button class="chip-btn" id="shareBtn" type="button">📤 Share list</button>
@@ -1210,7 +1211,7 @@
       <button class="chip-btn" id="appUpdateBtn" type="button" style="margin-top:8px;">🔄 Check for updates</button>
     </div>
     <button class="dialog-close" id="closeSettings" type="button">Done</button>
-    <div class="hint" id="appVersionLabel" style="text-align:center;margin-top:12px;opacity:.7;">App version 2026-12-30a</div>
+    <div class="hint" id="appVersionLabel" style="text-align:center;margin-top:12px;opacity:.7;">App version 2026-12-30b</div>
   </div>
 </dialog>
 
@@ -8884,7 +8885,7 @@
         steps: [
           "Tap <strong>Copy link</strong> below.",
           "Open the <strong>Safari</strong> app, tap the address bar, and paste the link.",
-          "In Safari, tap the <strong>Share</strong> button " + SHARE_ICON + " (at the bottom, or under <strong>•••</strong>).",
+          "In Safari, tap the <strong>☰</strong> button (three lines) on the left of the web address, or the <strong>•••</strong> button, then tap <strong>Share</strong> " + SHARE_ICON + ". Older iPhones show the Share button at the bottom instead.",
           "Scroll down and tap <strong>Add to Home Screen</strong>, then <strong>Add</strong>."
         ],
         copy: true
@@ -8905,11 +8906,11 @@
       return {
         intro: "Add Oh Stuffing to your Home Screen so it opens like an app.",
         steps: [
-          "Tap Safari's <strong>Share</strong> button " + SHARE_ICON + ". It's at the bottom of the screen, or under the <strong>•••</strong> button on newer iPhones.",
+          "Tap the <strong>☰</strong> button (three lines) on the left of the web address, or the <strong>•••</strong> button, then tap <strong>Share</strong> " + SHARE_ICON + ". (Older iPhones show the Share button at the bottom of the screen. Tap that instead.)",
           "Scroll down the list and tap <strong>Add to Home Screen</strong>. Tap <strong>View More</strong> first if you see it.",
           "Tap <strong>Add</strong> in the top corner."
         ],
-        note: "Still missing? Scroll to the bottom of the Share list, tap <strong>Edit Actions</strong>, and add <strong>Add to Home Screen</strong>. Tip: use Safari's Share button, not a press on the logo. That only shares the picture."
+        note: "Still missing? Scroll to the bottom of the Share list, tap <strong>Edit Actions</strong>, and add <strong>Add to Home Screen</strong>. Tip: tap, don't press and hold. Holding the web address or the logo opens a different menu."
       };
     }
     if(isAndroid){
@@ -8926,7 +8927,7 @@
     return {
       intro: "Oh Stuffing works best on your phone. Open this page there, then:",
       steps: [
-        "<strong>iPhone:</strong> in Safari, tap Share " + SHARE_ICON + ", then <strong>Add to Home Screen</strong>.",
+        "<strong>iPhone:</strong> in Safari, tap the ☰ or ••• next to the web address, then Share " + SHARE_ICON + ", then <strong>Add to Home Screen</strong>.",
         "<strong>Android:</strong> in Chrome, tap the menu <strong>⋮</strong>, then <strong>Install app</strong> or <strong>Add to Home screen</strong>."
       ]
     };
@@ -8991,7 +8992,7 @@
   }
   function maybeShowInstallBanner(){
     if(installBanner || isInstalled() || !(isIOS || isAndroid)) return;
-    if(typeof updateBanner !== "undefined" && updateBanner) return;
+    if(typeof updateBanner !== "undefined" && updateBanner){ setTimeout(maybeShowInstallBanner, 30000); return; }
     var last = 0;
     try { last = Number(localStorage.getItem(A2HS_DISMISS_KEY)) || 0; } catch(_e){}
     if(last && Date.now() - last < 14 * 24 * 60 * 60 * 1000) return;
@@ -9019,10 +9020,20 @@
   if(installHint && !isInstalled()){
     if(isIOS && isInAppBrowser) installHint.innerHTML = "This page is open inside another app. Open it in <strong>Safari</strong> to add it to your Home Screen.";
     else if(isIOSChrome) installHint.innerHTML = "<strong>iPhone (Chrome):</strong> tap Share in the address bar, then <strong>Add to Home Screen</strong>.";
-    else if(isIOS) installHint.innerHTML = "<strong>iPhone (Safari):</strong> tap Safari's Share button, then <strong>Add to Home Screen</strong>.";
+    else if(isIOS) installHint.innerHTML = "<strong>iPhone (Safari):</strong> tap the ☰ or ••• next to the web address, then <strong>Share</strong>, then <strong>Add to Home Screen</strong>.";
     else if(isAndroid) installHint.innerHTML = "<strong>Android:</strong> tap the menu ⋮, then <strong>Install app</strong> or <strong>Add to Home screen</strong>.";
   }
   if(installHowBtn) installHowBtn.addEventListener("click", openInstallHelp);
+  var menuInstallBtn = document.getElementById("menuInstallBtn");
+  if(menuInstallBtn){
+    menuInstallBtn.addEventListener("click", function(){
+      var m = document.getElementById("moreFeaturesMenu");
+      var t = document.getElementById("moreFeaturesBtn");
+      if(m) m.hidden = true;
+      if(t) t.setAttribute("aria-expanded", "false");
+      openInstallHelp();
+    });
+  }
 
   window.addEventListener("beforeinstallprompt", function(e){
     e.preventDefault();
@@ -9041,6 +9052,7 @@
   if(isInstalled()){
     if(installAppBtn) installAppBtn.hidden = true;
     if(installHowBtn) installHowBtn.hidden = true;
+    if(menuInstallBtn) menuInstallBtn.hidden = true;
     if(installHint) installHint.textContent = "You're using the installed Oh Stuffing! app.";
   } else {
     setTimeout(maybeShowInstallBanner, 4000);
