@@ -1,5 +1,5 @@
 /* Oh Stuffing — minimal offline shell cache. Never intercepts /api/* (vision stays network-only). */
-const CACHE = "oh-stuffing-shell-v61";
+const CACHE = "oh-stuffing-shell-v62";
 const SHARE_CACHE = "oh-stuffing-share";
 const SHELL = [
   "/",
@@ -9,6 +9,7 @@ const SHELL = [
   "/icons/icon-512.png",
   "/icons/apple-touch-icon.png",
   "/icons/icon-32.png",
+  "/icons/mascot-art.png",
 ];
 
 self.addEventListener("install", (event) => {
