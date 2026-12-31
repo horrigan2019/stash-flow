@@ -112,9 +112,16 @@
   .brand-id{ display:flex; align-items:center; gap:10px; min-width:0; }
   .brand-copy{ min-width:0; }
   .brand-actions{ display:flex; gap:8px; flex:none; }
+  /* The logo tile follows the chosen app colour: the artwork is a see-through PNG
+     and the tile behind it is the theme accent, so it changes with the palette. */
+  .mascot-header, .mascot-empty{
+    background-color:var(--accent);
+    border:2px solid var(--accent);
+    box-sizing:border-box; object-fit:contain;
+    transition:background-color .2s ease, border-color .2s ease;
+  }
   .mascot-header{
-    width:48px; height:48px; border-radius:14px; flex:none;
-    background:#FBF7F0; object-fit:cover;
+    width:48px; height:48px; border-radius:24%; flex:none;
   }
   /* The logo is decoration. Pressing and holding it on an iPhone would open the
      picture's own share menu (with no Add to Home Screen), so it ignores touches. */
@@ -384,8 +391,7 @@
     text-align:center; padding:28px 20px 40px; color:var(--muted);
   }
   .empty .mascot-empty{
-    width:132px; height:132px; border-radius:32px; margin:0 auto 12px; display:block;
-    background:#FBF7F0; object-fit:cover;
+    width:132px; height:132px; border-radius:24%; margin:0 auto 12px; display:block;
   }
 
   .footer-actions{
@@ -1012,7 +1018,7 @@
     <div class="brand-bar">
       <div class="brand">
         <div class="brand-id">
-          <img class="mascot-header" src="/icons/icon-192.png" width="48" height="48" alt="" draggable="false" onerror="this.onerror=null;var f=document.createElement('span');f.className=this.className+' mascot-fallback';f.setAttribute('aria-hidden','true');f.textContent='🛒';this.replaceWith(f);">
+          <img class="mascot-header" src="/icons/mascot-art.png" width="48" height="48" alt="" draggable="false" onerror="this.onerror=null;var f=document.createElement('span');f.className=this.className+' mascot-fallback';f.setAttribute('aria-hidden','true');f.textContent='🛒';this.replaceWith(f);">
           <div class="brand-copy">
             <h1>Oh Stuffing</h1>
             <div class="tag">Type once. It sorts the aisles — and brings back your regulars on its own.</div>
@@ -3916,7 +3922,7 @@
         ? "Nothing on the list yet."
         : listNow
           ? "Nothing on the list yet.<br>Type or say what you need above."
-          : '<img class="mascot-empty" src="/icons/icon-192.png" width="132" height="132" alt="" draggable="false" onerror="this.onerror=null;var f=document.createElement(\'span\');f.className=this.className+\' mascot-fallback\';f.setAttribute(\'aria-hidden\',\'true\');f.textContent=\'🛒\';this.replaceWith(f);">Your list is empty.<br>Type or say what you need above — Oh Stuffing will sort it by aisle.';
+          : '<img class="mascot-empty" src="/icons/mascot-art.png" width="132" height="132" alt="" draggable="false" onerror="this.onerror=null;var f=document.createElement(\'span\');f.className=this.className+\' mascot-fallback\';f.setAttribute(\'aria-hidden\',\'true\');f.textContent=\'🛒\';this.replaceWith(f);">Your list is empty.<br>Type or say what you need above — Oh Stuffing will sort it by aisle.';
       listArea.appendChild(empty);
       return;
     }
