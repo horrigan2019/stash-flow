@@ -83,6 +83,14 @@ async function kvSet(key: string, value: string): Promise<void> {
   memoryStore().set(key, value);
 }
 
+async function kvDel(key: string): Promise<void> {
+  if (redisConfigured()) {
+    await redisCommand("DEL", key);
+    return;
+  }
+  memoryStore().delete(key);
+}
+
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
@@ -285,4 +293,12 @@ export async function saveKitchenPrefs(userId: string, prefs: KitchenPrefs): Pro
     throw new Error("Nutrition data is too large to save on the account.");
   }
   await kvSet(KITCHEN_PREFIX + userId, json);
+}
+
+/** Remove an account and everything saved with it (lists, kitchen prefs). */
+export async function deleteUser(user: UserRecord): Promise<void> {
+  await kvDel(STASH_PREFIX + user.id);
+  await kvDel(KITCHEN_PREFIX + user.id);
+  await kvDel(EMAIL_PREFIX + normalizeEmail(user.email));
+  await kvDel(USER_PREFIX + user.id);
 }
