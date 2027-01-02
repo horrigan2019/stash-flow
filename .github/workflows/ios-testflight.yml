@@ -27,9 +27,9 @@ jobs:
       run:
         working-directory: ios-app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
 
@@ -86,17 +86,30 @@ jobs:
                 -authenticationKeyID "$ASC_KEY_ID"
                 -authenticationKeyIssuerID "$ASC_ISSUER_ID")
 
-          xcodebuild archive \
+          # Show Xcode's own error lines on the run page (as annotations) when a step fails.
+          report() {
+            grep -E "error:|error\b.*:|No profiles|No Account|requires a development team|Provisioning|certificate" "$1" \
+              | grep -v "^\s*$" | sort -u | head -25 | while IFS= read -r line; do echo "::error::${line}"; done
+            tail -40 "$1"
+          }
+
+          # Archive without signing: signing here would need a development profile,
+          # which Apple only makes once an iPhone is registered to the team. The export
+          # step below signs for the App Store with Apple's cloud-managed certificate.
+          if ! xcodebuild archive \
             -project ios/App/App.xcodeproj \
             -scheme App \
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/OhStuffing.xcarchive" \
-            "${AUTH[@]}" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            CODE_SIGN_STYLE=Automatic \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
             MARKETING_VERSION="$APP_VERSION" \
-            CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" > "$RUNNER_TEMP/archive.log" 2>&1; then
+            report "$RUNNER_TEMP/archive.log"; exit 65
+          fi
 
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
@@ -112,11 +125,13 @@ jobs:
           </plist>
           PLIST
 
-          xcodebuild -exportArchive \
+          if ! xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/OhStuffing.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
             -exportPath "$RUNNER_TEMP/export" \
-            "${AUTH[@]}"
+            "${AUTH[@]}" > "$RUNNER_TEMP/export.log" 2>&1; then
+            report "$RUNNER_TEMP/export.log"; exit 65
+          fi
 
           echo "### Uploaded Oh Stuffing $APP_VERSION (build $BUILD_NUMBER)" >> "$GITHUB_STEP_SUMMARY"
           echo "It shows up in App Store Connect → TestFlight in about 10–30 minutes." >> "$GITHUB_STEP_SUMMARY"
