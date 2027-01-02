@@ -1,12 +1,15 @@
 # Oh Stuffing for Android (Google Play)
 
-This folder wraps https://ohstuffing.com into an Android app as a
+This folder wraps https://www.ohstuffing.com into an Android app as a
 Trusted Web Activity. The app has no code of its own: it opens the live
 site full screen, so every change pushed to Vercel shows up in the
 Android app too, with no new upload needed.
 
 - Package name: `com.ohstuffing.app` (permanent once uploaded to Play)
 - Target SDK 36 (Android 16), min SDK 24
+- Opens `www.ohstuffing.com`: Vercel redirects the bare domain to www, and the
+  app must open the exact origin that serves `/.well-known/assetlinks.json`
+- Appears in the Android Share menu (same share target as the web manifest)
 
 ## Build a new .aab
 
