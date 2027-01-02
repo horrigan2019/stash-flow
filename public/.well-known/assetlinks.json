@@ -1,11 +1,16 @@
 [
   {
-    "relation": ["delegate_permission/common.handle_all_urls"],
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
     "target": {
       "namespace": "android_app",
       "package_name": "com.ohstuffing.app",
       "sha256_cert_fingerprints": [
-        "4F:9D:A4:F9:57:D7:D9:5F:72:46:4E:61:CA:47:E5:E1:00:2F:6B:1B:CA:D2:DB:AA:EB:18:98:BC:4D:15:C8:63"
+        "4F:9D:A4:F9:57:D7:D9:5F:72:46:4E:61:CA:47:E5:E1:00:2F:6B:1B:CA:D2:DB:AA:EB:18:98:BC:4D:15:C8:63",
+        "91:FA:ED:AA:A6:CE:85:C1:29:4C:1C:50:24:27:3E:CF:69:05:F0:CF:CA:0A:5C:E8:D1:C6:C4:7B:EC:14:70:A9",
+        "E7:AC:36:F8:41:2E:F7:FC:A3:AD:A1:A1:9D:C5:B6:70:97:66:76:B1:21:3F:24:B0:64:BF:98:3C:F8:BA:7D:58",
+        "DD:05:BC:36:F7:97:AD:07:CC:3F:86:76:6A:84:5A:D3:EF:D5:4F:03:04:5F:41:B4:28:3E:04:93:B3:AD:97:E2"
       ]
     }
   }
