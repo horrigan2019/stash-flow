@@ -83,6 +83,16 @@ async function kvSet(key: string, value: string): Promise<void> {
   memoryStore().set(key, value);
 }
 
+async function kvDel(...keys: string[]): Promise<void> {
+  if (!keys.length) return;
+  if (redisConfigured()) {
+    await redisCommand("DEL", ...keys);
+    return;
+  }
+  const bag = memoryStore();
+  for (const key of keys) bag.delete(key);
+}
+
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
@@ -285,4 +295,17 @@ export async function saveKitchenPrefs(userId: string, prefs: KitchenPrefs): Pro
     throw new Error("Nutrition data is too large to save on the account.");
   }
   await kvSet(KITCHEN_PREFIX + userId, json);
+}
+
+/**
+ * Permanently remove an account and everything saved with it (App Store 5.1.1(v)).
+ * Daily AI usage counters expire on their own within two days.
+ */
+export async function deleteUserAndData(user: UserRecord): Promise<void> {
+  await kvDel(
+    USER_PREFIX + user.id,
+    EMAIL_PREFIX + normalizeEmail(user.email),
+    STASH_PREFIX + user.id,
+    KITCHEN_PREFIX + user.id
+  );
 }

@@ -1,0 +1,22 @@
+{
+  "appId": "com.ohstuffing.app",
+  "appName": "Oh Stuffing",
+  "webDir": "www",
+  "server": {
+    "url": "https://ohstuffing.com",
+    "errorPath": "offline.html"
+  },
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#FBF7F0",
+    "limitsNavigationsToAppBoundDomains": false,
+    "appendUserAgent": "OhStuffingApp/1.0"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 800,
+      "backgroundColor": "#FBF7F0",
+      "showSpinner": false
+    }
+  }
+}
