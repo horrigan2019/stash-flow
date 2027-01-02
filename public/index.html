@@ -1818,6 +1818,12 @@
     if(h && h.impact){ try{ h.impact({ style: "LIGHT" }).catch(function(){}); }catch(_e){} }
   }
   if(IS_NATIVE_APP) document.documentElement.classList.add("native-app");
+  // Pro bought on the website (opened in Safari) should show up when they come back to the app.
+  if(IS_NATIVE_APP){
+    document.addEventListener("visibilitychange", function(){
+      if(document.visibilityState === "visible") refreshSession();
+    });
+  }
 
   // ---------- Ask once before sending anything to the AI helper ----------
   // Apple (5.1.2) wants people told, and asked, before their photos or words go to
@@ -2410,12 +2416,6 @@
       openAccountOrManage();
     });
     if(settingsLogoutBtn) settingsLogoutBtn.addEventListener("click", doLogout);
-    // Pro bought on the website (opened in Safari) should show up when they come back to the app.
-    if(IS_NATIVE_APP){
-      document.addEventListener("visibilitychange", function(){
-        if(document.visibilityState === "visible") refreshSession();
-      });
-    }
     var continueFreeBtn = document.getElementById("continueFreeBtn");
     var continueFreeFromPricingBtn = document.getElementById("continueFreeFromPricingBtn");
     if(continueFreeBtn) continueFreeBtn.addEventListener("click", closeUpgradeGate);
