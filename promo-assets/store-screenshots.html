@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oh Stuffing · Store Screenshot Generator</title>
+<!--
+  Standalone promo tool. Not part of the app: nothing here is served by Next.js,
+  and it reads no app code, storage, or API routes. Open this file in Chrome,
+  Edge or Safari and press a Download button.
+
+  The phone screens are real captures of the app (screens.js, made by
+  capture-screens.mjs). Every image is drawn on a canvas at the exact store size, then encoded by the
+  small PNG writer at the bottom of this file as 24-bit RGB (colour type 2), so
+  the files carry no alpha channel at all.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&display=block" rel="stylesheet">
+<style>
+  :root{ --cream:#FDFBF7; --forest:#1E3A2F; --amber:#D97706; --line:#E7DFCF; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; background:#F4EFE5; color:var(--forest); font:15px/1.45 "Nunito Sans",system-ui,sans-serif; }
+  header{ position:sticky; top:0; z-index:2; background:var(--cream); border-bottom:1px solid var(--line);
+    padding:14px 24px; display:flex; flex-wrap:wrap; gap:12px 20px; align-items:center; }
+  header img{ width:40px; height:40px; border-radius:10px; }
+  header h1{ font:700 22px/1 "Fraunces",serif; margin:0; }
+  header .hint{ color:#5b6b62; font-size:13px; flex:1 1 280px; }
+  .tabs{ display:flex; gap:6px; flex-wrap:wrap; }
+  button{ font:inherit; cursor:pointer; border-radius:999px; border:1px solid var(--line); background:#fff; color:var(--forest);
+    padding:8px 14px; font-weight:700; }
+  button[aria-pressed="true"]{ background:var(--forest); color:#fff; border-color:var(--forest); }
+  button.primary{ background:var(--amber); color:#fff; border-color:var(--amber); }
+  button:disabled{ opacity:.55; cursor:progress; }
+  main{ padding:24px; }
+  .spec{ margin:0 0 18px; color:#46574e; font-size:14px; }
+  .grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:22px; }
+  .grid.wide{ grid-template-columns:repeat(auto-fill,minmax(520px,1fr)); }
+  figure{ margin:0; background:#fff; border:1px solid var(--line); border-radius:14px; padding:12px; display:flex; flex-direction:column; gap:10px; }
+  figure canvas{ width:100%; height:auto; border-radius:6px; display:block; box-shadow:0 1px 3px rgba(30,58,47,.15); }
+  figcaption{ display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:13px; }
+  figcaption b{ display:block; }
+  figcaption span{ color:#6b665e; }
+  .status{ font-size:13px; color:#5b6b62; min-height:1.2em; }
+</style>
+</head>
+<body>
+<header>
+  <img alt="" id="logoImg">
+  <h1>Store screenshots</h1>
+  <div class="tabs" id="tabs"></div>
+  <button class="primary" id="zipBtn">Download all (.zip)</button>
+  <div class="hint">Every file is exported at the exact size shown, as a PNG with no alpha channel.</div>
+</header>
+<main>
+  <p class="spec" id="spec"></p>
+  <p class="status" id="status"></p>
+  <div class="grid" id="grid"></div>
+</main>
+
+<script src="screens.js"></script>
+<script>
+"use strict";
+/* ===================================================================
+   Brand + copy. Edit headlines and sample data here.
+   =================================================================== */
+const BRAND = { cream:"#FDFBF7", forest:"#1E3A2F", amber:"#D97706" };
+// The app's own light-theme colours (public/index.html :root), so the phone screens read as the real app.
+const APP = { bg:"#FBF7F0", surface:"#FFFFFF", surface2:"#F3ECDC", ink:"#2B2620", muted:"#6B6255",
+  accent:"#3F6B4A", accent2:"#E0703A", border:"#E4DCC9", danger:"#B23B3B" };
+const LOGO_SRC = "data:image/png;base64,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";
+
+const SLIDES = [
+  { id:"1-aisle-sort",   eyebrow:"Smart aisle sort",   title:"Auto-Sorts Groceries by Aisle",
+    sub:"Items organize by store department so you never double back" },
+  { id:"2-fridge-dinner", eyebrow:"Fridge-to-dinner AI", title:"Turn Fridge Photos into Dinner",
+    sub:"Snap your shelves for 3 realistic, low-effort weeknight meals" },
+  { id:"3-meal-plans",   eyebrow:"Diet, nutrition & menu", title:"Meal Plans & Nutrition, All in One",
+    sub:"Custom diets, allergy safety, and photo nutrition tracking" },
+  { id:"4-countdown",    eyebrow:"Leftover countdown", title:"Never Waste Leftovers Again",
+    sub:"Countdown tracks opened jars and perishables before they spoil" },
+  { id:"5-holiday",      eyebrow:"Holiday & event plans", title:"Spread Holiday Grocery Costs",
+    sub:"Smart timelines show what to buy early based on shelf life" },
+];
+
+const TARGETS = [
+  { id:"ios-6.9", label:'iPhone 6.9"', W:1320, H:2868, device:"iphone",
+    spec:'Apple App Store, 6.9" display (primary): 1320 × 2868 px, PNG, RGB, no transparency. Upload up to 10.' },
+  { id:"ios-6.7", label:'iPhone 6.7"', W:1290, H:2796, device:"iphone",
+    spec:'Apple App Store, 6.7" display: 1290 × 2796 px, PNG, RGB, no transparency.' },
+  { id:"android-phone", label:"Google Play phone", W:1080, H:1920, device:"android", bleed:true,
+    spec:"Google Play phone screenshots: 1080 × 1920 px (9:16 portrait), 24-bit PNG, no alpha. Play needs at least 2; 4+ at 1080 px or more makes the app eligible for richer store placements." },
+  { id:"play-feature", label:"Play feature graphic", W:1024, H:500, device:null,
+    spec:"Google Play feature graphic (required): 1024 × 500 px, 24-bit PNG, no alpha. Key content is kept away from the edges, since Play may crop or overlay it." },
+];
+
+/* ===================================================================
+   Canvas helpers
+   =================================================================== */
+const DISPLAY = '"Fraunces", Georgia, serif';
+const BODY = '"Nunito Sans", "Helvetica Neue", Arial, sans-serif';
+let logoImg = null;
+
+function rr(c, x, y, w, h, r){ c.beginPath(); c.roundRect(x, y, w, h, r); }
+function fillRR(c, x, y, w, h, r, fill){ rr(c, x, y, w, h, r); c.fillStyle = fill; c.fill(); }
+function strokeRR(c, x, y, w, h, r, stroke, lw = 1){ rr(c, x, y, w, h, r); c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); }
+function font(c, size, weight = 400, fam = BODY){ c.font = `${weight} ${size}px ${fam}`; }
+function text(c, s, x, y, { size = 15, weight = 400, fam = BODY, color = APP.ink, align = "left", base = "middle", max } = {}){
+  font(c, size, weight, fam); c.fillStyle = color; c.textAlign = align; c.textBaseline = base;
+  if (max) { s = ellipsize(c, s, max); }
+  c.fillText(s, x, y); return c.measureText(s).width;
+}
+function ellipsize(c, s, max){ if (c.measureText(s).width <= max) return s;
+  while (s.length > 1 && c.measureText(s + "…").width > max) s = s.slice(0, -1); return s + "…"; }
+function measure(c, s, size, weight = 400, fam = BODY){ font(c, size, weight, fam); return c.measureText(s).width; }
+// Best two-line split: the break that makes the longer line as short as possible.
+function balance2(c, s, size, weight, fam){
+  font(c, size, weight, fam); const words = s.split(" "); let best = null;
+  for (let i = 1; i < words.length; i++){
+    const a = words.slice(0, i).join(" "), b = words.slice(i).join(" ");
+    const m = Math.max(c.measureText(a).width, c.measureText(b).width);
+    if (!best || m < best.m) best = { lines: [a, b], m };
+  }
+  return best || { lines: [s], m: c.measureText(s).width };
+}
+
+/* ===================================================================
+   Device frames. Screens are drawn in a 400-pt-wide logical space.
+   =================================================================== */
+const SCREEN_W = 400;
+const DEVICES = {
+  iphone:  { screenH: 868, bezel: 13, outerR: 66, screenR: 54, statusH: 54 },
+  android: { screenH: 889, bezel: 10, outerR: 46, screenR: 38, statusH: 40 },
+};
+function deviceSize(kind){ const d = DEVICES[kind]; return { w: SCREEN_W + d.bezel * 2, h: d.screenH + d.bezel * 2 }; }
+
+// Draws a whole phone (body, screen content, status bar) with its top-left at 0,0 in device units.
+function drawDevice(c, kind, drawContent){
+  const d = DEVICES[kind], { w, h } = deviceSize(kind);
+  // body
+  c.save();
+  c.shadowColor = "rgba(30,58,47,.30)"; c.shadowBlur = 60; c.shadowOffsetY = 34;
+  fillRR(c, 0, 0, w, h, d.outerR, "#141816"); c.restore();
+  const g = c.createLinearGradient(0, 0, w, h);
+  g.addColorStop(0, "#353a36"); g.addColorStop(.5, "#121513"); g.addColorStop(1, "#2c312d");
+  fillRR(c, 0, 0, w, h, d.outerR, g);
+  strokeRR(c, 1.5, 1.5, w - 3, h - 3, d.outerR - 1.5, "rgba(255,255,255,.14)", 1.5);
+  // side buttons
+  c.fillStyle = "#1c201d";
+  if (kind === "iphone"){ c.fillRect(w - 1, 236, 3, 104); c.fillRect(-2, 180, 3, 44); c.fillRect(-2, 240, 3, 70); }
+  else { c.fillRect(w - 1, 190, 3, 70); c.fillRect(w - 1, 290, 3, 120); }
+  // screen
+  c.save(); c.translate(d.bezel, d.bezel);
+  rr(c, 0, 0, SCREEN_W, d.screenH, d.screenR); c.clip();
+  c.fillStyle = APP.bg; c.fillRect(0, 0, SCREEN_W, d.screenH);
+  c.save(); c.translate(0, d.statusH); drawContent(c, SCREEN_W, d.screenH - d.statusH); c.restore();
+  drawStatusBar(c, kind, d);
+  // home indicator / gesture bar
+  fillRR(c, SCREEN_W / 2 - (kind === "iphone" ? 68 : 54), d.screenH - 11, kind === "iphone" ? 136 : 108, 5, 3, "rgba(43,38,32,.85)");
+  c.restore();
+}
+
+function drawStatusBar(c, kind, d){
+  // cream band so content scrolls "under" the bar cleanly
+  c.fillStyle = APP.bg; c.fillRect(0, 0, SCREEN_W, d.statusH);
+  const g = c.createLinearGradient(0, d.statusH, 0, d.statusH + 14);
+  g.addColorStop(0, "rgba(251,247,240,1)"); g.addColorStop(1, "rgba(251,247,240,0)"); c.fillStyle = g; c.fillRect(0, d.statusH, SCREEN_W, 14);
+  c.fillStyle = "#1d1b18";
+  if (kind === "iphone"){
+    text(c, "9:41", 54, 30, { size: 17, weight: 700, color: "#1d1b18", align: "center" });
+    fillRR(c, SCREEN_W / 2 - 62, 11, 124, 36, 18, "#000");
+    drawSignal(c, 296, 30); drawWifi(c, 322, 30); drawBattery(c, 340, 30);
+  } else {
+    text(c, "9:41", 26, 21, { size: 14, weight: 600, color: "#1d1b18" });
+    c.beginPath(); c.arc(SCREEN_W / 2, 20, 9, 0, Math.PI * 2); c.fillStyle = "#000"; c.fill();
+    drawSignal(c, 318, 21, .85); drawWifi(c, 340, 21, .85); drawBattery(c, 356, 21, .8);
+  }
+}
+function drawSignal(c, x, y, s = 1){ c.fillStyle = "#1d1b18"; [4, 6.5, 9, 11.5].forEach((h, i) => fillRR(c, x + i * 5 * s, y + 6 * s - h * s, 3.2 * s, h * s, 1, "#1d1b18")); }
+function drawWifi(c, x, y, s = 1){ c.strokeStyle = "#1d1b18"; c.lineWidth = 2.2 * s; c.lineCap = "round";
+  for (const r of [4, 8, 12]){ c.beginPath(); c.arc(x + 8 * s, y + 6 * s, r * s, Math.PI * 1.25, Math.PI * 1.75); c.stroke(); } }
+function drawBattery(c, x, y, s = 1){ strokeRR(c, x, y - 6 * s, 25 * s, 12 * s, 3.5 * s, "rgba(29,27,24,.45)", 1.2); fillRR(c, x + 2 * s, y - 4 * s, 19 * s, 8 * s, 2 * s, "#1d1b18");
+  fillRR(c, x + 26.5 * s, y - 2 * s, 1.8 * s, 4 * s, 1, "rgba(29,27,24,.45)"); }
+
+/* ===================================================================
+   App screens: real captures from capture-screens.mjs (screens.js)
+   =================================================================== */
+const screenImgs = {};
+function screen(kind, id){
+  return (c, W, H) => {
+    const img = screenImgs[`${kind}/${id}`];
+    if (img) c.drawImage(img, 0, 0, W, H);
+    else text(c, "Run capture-screens.mjs first", W / 2, H / 2, { size: 16, weight: 700, color: APP.danger, align: "center" });
+  };
+}
+
+/* ===================================================================
+   Page compositions
+   =================================================================== */
+function paintBackground(c, W, H){
+  c.fillStyle = BRAND.cream; c.fillRect(0, 0, W, H);
+  let g = c.createRadialGradient(W / 2, H * .78, 0, W / 2, H * .78, Math.max(W, H) * .55);
+  g.addColorStop(0, "rgba(217,119,6,.11)"); g.addColorStop(1, "rgba(217,119,6,0)"); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  g = c.createRadialGradient(W / 2, 0, 0, W / 2, 0, W * .9);
+  g.addColorStop(0, "rgba(30,58,47,.06)"); g.addColorStop(1, "rgba(30,58,47,0)"); c.fillStyle = g; c.fillRect(0, 0, W, H);
+}
+
+// One type scale per target, shared by all 5 slides, so every headline is the same size and every phone sits at the same height.
+function copyMetrics(c, W, H){
+  const u = Math.min(W / 1320, H / 2600);
+  const maxW = W * 0.86;
+  let hs = 128 * u;
+  for (const s of SLIDES){ const m = balance2(c, s.title, hs, 700, DISPLAY).m; if (m > maxW) hs *= maxW / m; }
+  let ss = 54 * u;
+  for (const s of SLIDES){ const m = balance2(c, s.sub, ss, 600, BODY).m; if (m > maxW) ss *= maxW / m; }
+  return { u, hs, ss, maxW };
+}
+
+function renderStoreSlide(c, t, slide){
+  const { W, H } = t; paintBackground(c, W, H);
+  const { u, hs, ss } = copyMetrics(c, W, H);
+  const top = 118 * u;
+  // eyebrow
+  const eyebrow = slide.eyebrow.toUpperCase();
+  c.letterSpacing = `${2.2 * u}px`;
+  const ew = measure(c, eyebrow, 34 * u, 800) + 64 * u, eh = 64 * u;
+  fillRR(c, W / 2 - ew / 2, top, ew, eh, eh / 2, BRAND.amber);
+  text(c, eyebrow, W / 2 + 1.1 * u, top + eh / 2 + 1 * u, { size: 34 * u, weight: 800, color: "#fff", align: "center" });
+  c.letterSpacing = "0px";
+  // headline (always two balanced lines)
+  const hy = top + eh + 52 * u;
+  c.letterSpacing = `${-0.015 * hs}px`;
+  balance2(c, slide.title, hs, 700, DISPLAY).lines.forEach((ln, i) =>
+    text(c, ln, W / 2, hy + i * hs * 1.04, { size: hs, weight: 700, fam: DISPLAY, color: BRAND.forest, align: "center", base: "top" }));
+  c.letterSpacing = "0px";
+  const sy = hy + hs * 2.08 + 34 * u;
+  balance2(c, slide.sub, ss, 600, BODY).lines.forEach((ln, i) =>
+    text(c, ln, W / 2, sy + i * ss * 1.32, { size: ss, weight: 600, color: "#33493E", align: "center", base: "top" }));
+  const copyBottom = sy + ss * 2.64;
+  // device: largest that fits between the copy and a bottom margin
+  const dev = deviceSize(t.device);
+  const gap = 70 * u, bottom = 96 * u;
+  // Tall iPhone canvases show the whole device; the 9:16 Play canvas lets the phone run off the bottom so the screen stays readable.
+  const scale = t.bleed ? Math.min((H - copyBottom - gap) / (dev.h * 0.78), (W * 0.74) / dev.w)
+                        : Math.min((H - copyBottom - gap - bottom) / dev.h, (W * 0.80) / dev.w);
+  c.save(); c.translate(W / 2 - dev.w * scale / 2, copyBottom + gap); c.scale(scale, scale);
+  drawDevice(c, t.device, screen(t.device, slide.id)); c.restore();
+}
+
+function renderFeatureGraphic(c, t){
+  const { W, H } = t;
+  c.fillStyle = BRAND.cream; c.fillRect(0, 0, W, H);
+  let g = c.createRadialGradient(W * .78, H * .55, 0, W * .78, H * .55, 420);
+  g.addColorStop(0, "rgba(217,119,6,.16)"); g.addColorStop(1, "rgba(217,119,6,0)"); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  // phone, tilted, bleeding off the bottom edge
+  c.save(); c.translate(700, 76); c.rotate(-0.08); const s = 0.62; c.scale(s, s);
+  drawDevice(c, "android", screen("android", "1-aisle-sort")); c.restore();
+  // logo + wordmark
+  if (logoImg){ c.save(); c.shadowColor = "rgba(30,58,47,.25)"; c.shadowBlur = 18; c.shadowOffsetY = 6;
+    rr(c, 72, 104, 104, 104, 26); c.fillStyle = "#3F6B4A"; c.fill(); c.restore();
+    c.save(); rr(c, 72, 104, 104, 104, 26); c.clip(); c.drawImage(logoImg, 72, 104, 104, 104); c.restore(); }
+  c.letterSpacing = "-1.5px";
+  text(c, "Oh Stuffing", 72, 248, { size: 84, weight: 700, fam: DISPLAY, color: BRAND.forest, base: "top" });
+  c.letterSpacing = "0px";
+  text(c, "The grocery list that sorts itself by aisle,", 74, 352, { size: 27, weight: 700, color: "#33493E", base: "top" });
+  text(c, "plans dinner from your fridge, and wastes less.", 74, 386, { size: 27, weight: 700, color: "#33493E", base: "top" });
+}
+
+function renderTarget(t, i){
+  const cv = document.createElement("canvas"); cv.width = t.W; cv.height = t.H;
+  const c = cv.getContext("2d", { alpha: false });
+  if (t.device) renderStoreSlide(c, t, SLIDES[i]); else renderFeatureGraphic(c, t);
+  return cv;
+}
+function fileName(t, i){ return t.device ? `oh-stuffing_${t.id}_${SLIDES[i].id}_${t.W}x${t.H}.png` : `oh-stuffing_play-feature-graphic_${t.W}x${t.H}.png`; }
+function itemsFor(t){ return t.device ? SLIDES.map((_, i) => i) : [0]; }
+
+/* ===================================================================
+   PNG (RGB, colour type 2 — no alpha channel) + store-only ZIP writer
+   =================================================================== */
+const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++){ let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(bytes, crc = 0xFFFFFFFF){ for (let i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 255] ^ (crc >>> 8); return crc; }
+async function zlib(bytes){ const s = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate")); return new Uint8Array(await new Response(s).arrayBuffer()); }
+function u32(n){ return [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]; }
+function chunk(type, data){
+  const td = new Uint8Array(4 + data.length); for (let i = 0; i < 4; i++) td[i] = type.charCodeAt(i); td.set(data, 4);
+  const out = new Uint8Array(12 + data.length); out.set(u32(data.length), 0); out.set(td, 4); out.set(u32((crc32(td) ^ 0xFFFFFFFF) >>> 0), 8 + data.length); return out;
+}
+async function canvasToRgbPng(cv){
+  const { width: w, height: h } = cv; const px = cv.getContext("2d").getImageData(0, 0, w, h).data;
+  const stride = w * 3, raw = new Uint8Array(h * (stride + 1));
+  for (let y = 0; y < h; y++){
+    const o = y * (stride + 1); raw[o] = 2; // filter "Up": tiny files for flat graphics
+    for (let x = 0; x < w; x++){
+      const p = (y * w + x) * 4, q = o + 1 + x * 3;
+      for (let k = 0; k < 3; k++){ const v = px[p + k], up = y ? px[p - w * 4 + k] : 0; raw[q + k] = (v - up) & 255; }
+    }
+  }
+  const ihdr = new Uint8Array([...u32(w), ...u32(h), 8, 2, 0, 0, 0]);
+  const sig = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  const parts = [sig, chunk("IHDR", ihdr), chunk("IDAT", await zlib(raw)), chunk("IEND", new Uint8Array())];
+  return new Uint8Array(await new Blob(parts).arrayBuffer());
+}
+function makeZip(files){ // [{name, data:Uint8Array}] stored (PNG is already compressed)
+  const enc = new TextEncoder(), locals = [], centrals = []; let offset = 0;
+  const le16 = n => [n & 255, (n >>> 8) & 255], le32 = n => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
+  for (const f of files){
+    const name = enc.encode(f.name), crc = (crc32(f.data) ^ 0xFFFFFFFF) >>> 0, sz = f.data.length;
+    const common = [...le16(20), ...le16(0), ...le16(0), ...le16(0), ...le16(0x21), ...le32(crc), ...le32(sz), ...le32(sz), ...le16(name.length), ...le16(0)];
+    const local = new Uint8Array([...le32(0x04034b50), ...common]);
+    locals.push(local, name, f.data);
+    centrals.push(new Uint8Array([...le32(0x02014b50), ...le16(20), ...common, ...le16(0), ...le16(0), ...le16(0), ...le32(0), ...le32(offset)]), name);
+    offset += local.length + name.length + sz;
+  }
+  const cdSize = centrals.reduce((a, b) => a + b.length, 0);
+  const end = new Uint8Array([...le32(0x06054b50), 0, 0, 0, 0, ...le16(files.length), ...le16(files.length), ...le32(cdSize), ...le32(offset), 0, 0]);
+  return new Blob([...locals, ...centrals, end], { type: "application/zip" });
+}
+function download(blob, name){ const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
+
+/* ===================================================================
+   Page UI
+   =================================================================== */
+let current = TARGETS[0];
+const $ = id => document.getElementById(id);
+function show(t){
+  current = t; $("spec").textContent = t.spec;
+  [...$("tabs").children].forEach(b => b.setAttribute("aria-pressed", String(b.dataset.id === t.id)));
+  const grid = $("grid"); grid.className = "grid" + (t.device ? "" : " wide"); grid.innerHTML = "";
+  for (const i of itemsFor(t)){
+    const fig = document.createElement("figure"); const cv = renderTarget(t, i); fig.appendChild(cv);
+    const cap = document.createElement("figcaption");
+    const info = document.createElement("div"); const b = document.createElement("b");
+    b.textContent = t.device ? `${i + 1}. ${SLIDES[i].title}` : "Feature graphic";
+    const sp = document.createElement("span"); sp.textContent = `${t.W} × ${t.H} px · RGB PNG`; info.append(b, sp);
+    const btn = document.createElement("button"); btn.textContent = "Download";
+    btn.addEventListener("click", async () => { btn.disabled = true; download(new Blob([await canvasToRgbPng(cv)], { type: "image/png" }), fileName(t, i)); btn.disabled = false; });
+    cap.append(info, btn); fig.appendChild(cap); grid.appendChild(fig);
+  }
+}
+async function exportAll(){
+  const files = []; let n = 0; const total = TARGETS.reduce((a, t) => a + itemsFor(t).length, 0);
+  for (const t of TARGETS) for (const i of itemsFor(t)){
+    $("status").textContent = `Encoding ${++n} of ${total}…`;
+    files.push({ name: `${t.id}/${fileName(t, i)}`, data: await canvasToRgbPng(renderTarget(t, i)) });
+  }
+  $("status").textContent = `Done: ${total} PNGs.`; return files;
+}
+
+async function boot(){
+  logoImg = new Image(); logoImg.src = LOGO_SRC; await logoImg.decode(); $("logoImg").src = LOGO_SRC;
+  await Promise.all(Object.entries(window.OH_STUFFING_SCREENS || {}).map(async ([k, src]) => { const im = new Image(); im.src = src; await im.decode(); screenImgs[k] = im; }));
+  try { await Promise.all([`700 40px "Fraunces"`, `600 40px "Fraunces"`, `400 20px "Nunito Sans"`, `600 20px "Nunito Sans"`, `700 20px "Nunito Sans"`, `800 20px "Nunito Sans"`].map(f => document.fonts.load(f)));
+    await document.fonts.ready; } catch (e) { /* offline: falls back to Georgia / Arial */ }
+  for (const t of TARGETS){ const b = document.createElement("button"); b.textContent = t.label; b.dataset.id = t.id; b.addEventListener("click", () => show(t)); $("tabs").appendChild(b); }
+  $("zipBtn").addEventListener("click", async () => { const z = $("zipBtn"); z.disabled = true;
+    try { download(makeZip(await exportAll()), "oh-stuffing-store-screenshots.zip"); } finally { z.disabled = false; } });
+  show(current);
+  window.__promoReady = true;
+}
+// Hook for scripted export (see export.mjs). Not used by the page itself.
+window.OhStuffingPromo = { TARGETS, SLIDES, exportAll, renderTarget, canvasToRgbPng, fileName };
+boot();
+</script>
+</body>
+</html>
