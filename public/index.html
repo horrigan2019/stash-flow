@@ -1816,6 +1816,84 @@
 (function(){
   "use strict";
 
+  // ---------- iPhone app (App Store build) ----------
+  // The App Store app loads this same page. Its user agent ends in "OhStuffingApp/…"
+  // and it injects window.Capacitor, which gives us the phone's share sheet and taps.
+  var IS_NATIVE_APP = /OhStuffingApp\//.test(navigator.userAgent || "") ||
+    !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  function nativePlugin(name){
+    return (IS_NATIVE_APP && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins[name]) || null;
+  }
+  function nativeTap(){
+    var h = nativePlugin("Haptics");
+    if(h && h.impact){ try{ h.impact({ style: "LIGHT" }).catch(function(){}); }catch(_e){} }
+  }
+  if(IS_NATIVE_APP) document.documentElement.classList.add("native-app");
+  // Pro bought on the website (opened in Safari) should show up when they come back to the app.
+  if(IS_NATIVE_APP){
+    document.addEventListener("visibilitychange", function(){
+      if(document.visibilityState === "visible") refreshSession();
+    });
+  }
+
+  // ---------- Ask once before sending anything to the AI helper ----------
+  // Apple (5.1.2) wants people told, and asked, before their photos or words go to
+  // an outside AI service. Every Photo & AI request goes through one of these paths.
+  var AI_CONSENT_KEY = "ostuffing.aiConsent";
+  var AI_PATHS = /^\/api\/(vision|nutrition-scan|diet-sheet|meal-ideas)(\?|$)/;
+  var aiConsentPending = null;
+  function hasAiConsent(){
+    try { return localStorage.getItem(AI_CONSENT_KEY) === "yes"; } catch(_e){ return false; }
+  }
+  function askAiConsent(){
+    if(hasAiConsent()) return Promise.resolve(true);
+    if(aiConsentPending) return aiConsentPending;
+    aiConsentPending = new Promise(function(resolve){
+      var overlay = document.createElement("div");
+      overlay.className = "a2hs-overlay";
+      overlay.innerHTML =
+        '<div class="a2hs-sheet" role="dialog" aria-modal="true" aria-labelledby="aiConsentTitle">' +
+          '<h2 id="aiConsentTitle">Before we use Photo &amp; AI</h2>' +
+          '<p style="font-size:1.05rem;line-height:1.5;">To read your photo or suggest meals, Oh Stuffing sends the picture or words you chose to <strong>Claude</strong>, an AI service made by <strong>Anthropic</strong>. ' +
+          'It is used only to give you an answer. We don\'t keep your photos, Anthropic doesn\'t use them to train its AI, and nothing is sold or used for ads.</p>' +
+          '<p class="a2hs-note">You can still use your lists without this. See our <a href="/privacy">Privacy Policy</a>.</p>' +
+          '<div class="a2hs-actions">' +
+            '<button class="chip-btn" type="button" data-ai="yes" style="background:var(--accent);color:#fff;">Allow</button>' +
+            '<button class="chip-btn" type="button" data-ai="no">Not now</button>' +
+          '</div>' +
+        '</div>';
+      function done(ok){
+        if(ok){ try { localStorage.setItem(AI_CONSENT_KEY, "yes"); } catch(_e){} }
+        overlay.remove();
+        aiConsentPending = null;
+        resolve(ok);
+      }
+      overlay.addEventListener("click", function(e){
+        var b = e.target.closest && e.target.closest("[data-ai]");
+        if(b) done(b.getAttribute("data-ai") === "yes");
+      });
+      document.body.appendChild(overlay);
+      var yes = overlay.querySelector('[data-ai="yes"]');
+      if(yes) yes.focus();
+    });
+    return aiConsentPending;
+  }
+  if(window.fetch){
+    var rawFetch = window.fetch.bind(window);
+    window.fetch = function(input, init){
+      var url = typeof input === "string" ? input : (input && input.url) || "";
+      var path = url;
+      try { path = new URL(url, location.href).pathname; } catch(_e){}
+      if(!AI_PATHS.test(path) || hasAiConsent()) return rawFetch(input, init);
+      return askAiConsent().then(function(ok){
+        if(ok) return rawFetch(input, init);
+        var err = new Error("Photo & AI stays off until you tap Allow.");
+        err.code = "ai_consent_declined";
+        throw err;
+      });
+    };
+  }
+
   function trackEvent(eventName, properties){
     try{
       if(window.ohTrackEvent) window.ohTrackEvent(eventName, properties);
@@ -4050,6 +4128,7 @@
           textWrap.addEventListener("click", function(){
             if(shopping){
               it.done = !it.done;
+              if(it.done) nativeTap();
               saveState();
               render();
               return;
@@ -4060,7 +4139,7 @@
           textWrap.addEventListener("keydown", function(e){
             if(e.key==="Enter"||e.key===" "){
               e.preventDefault();
-              if(shopping){ it.done = !it.done; saveState(); render(); }
+              if(shopping){ it.done = !it.done; if(it.done) nativeTap(); saveState(); render(); }
               else if(!listView) openAssign(it);
             }
           });
@@ -4516,13 +4595,16 @@
   // ---------- Share list ----------
   var shareDialog = document.getElementById("shareDialog");
   document.getElementById("shareBtn").addEventListener("click", function(){
-    document.getElementById("shareNativeBtn").hidden = !navigator.share;
+    document.getElementById("shareNativeBtn").hidden = !(navigator.share || nativePlugin("Share"));
     shareDialog.showModal();
   });
   document.getElementById("shareNativeBtn").addEventListener("click", function(){
     var text = buildListText();
     var title = "Oh Stuffing — " + ((getActiveList() && getActiveList().name) || "shopping list");
-    if(navigator.share){
+    var nativeShare = nativePlugin("Share");
+    if(nativeShare){
+      nativeShare.share({ title: title, text: text, dialogTitle: "Share your list" }).catch(function(){});
+    } else if(navigator.share){
       navigator.share({ title: title, text: text }).catch(function(){});
     }
     shareDialog.close();
@@ -8944,6 +9026,7 @@
   // A page in an iPhone app's own web view has no "Safari/" in its user agent.
   if(isIOS && !isIOSChrome && !isIOSOtherBrowser && !/Safari\//.test(ua)) isInAppBrowser = true;
   function isInstalled(){
+    if(IS_NATIVE_APP) return true;
     return (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
   }
   var SHARE_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
@@ -9119,6 +9202,10 @@
     if(installHint) installHint.textContent = "Oh Stuffing! is installed on this device.";
   });
   if(installAppBtn) installAppBtn.addEventListener("click", runInstallPrompt);
+  if(IS_NATIVE_APP){
+    var installRow = document.getElementById("installAppRow");
+    if(installRow) installRow.style.display = "none";
+  }
   if(isInstalled()){
     if(installAppBtn) installAppBtn.hidden = true;
     if(installHowBtn) installHowBtn.hidden = true;
