@@ -3,7 +3,11 @@
   "appName": "Oh Stuffing",
   "webDir": "www",
   "server": {
-    "url": "https://ohstuffing.com",
+    "url": "https://www.ohstuffing.com",
+    "allowNavigation": [
+      "www.ohstuffing.com",
+      "ohstuffing.com"
+    ],
     "errorPath": "offline.html"
   },
   "ios": {

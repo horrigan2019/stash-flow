@@ -1,6 +1,6 @@
 # Oh Stuffing for iPhone (App Store)
 
-This folder wraps https://ohstuffing.com into an iPhone app with
+This folder wraps https://www.ohstuffing.com into an iPhone app with
 [Capacitor](https://capacitorjs.com). Like the Android app, it opens the live
 site, so website changes reach the iPhone app without a new upload. A new
 upload is only needed when something in this folder changes.
