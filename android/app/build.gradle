@@ -3,7 +3,9 @@ plugins {
 }
 
 // The website this app opens. Change here if the domain ever changes.
-def twaHost = "ohstuffing.com"
+// www is the canonical host: Vercel redirects ohstuffing.com to www, and a
+// Trusted Web Activity must open the exact origin that serves assetlinks.json.
+def twaHost = "www.ohstuffing.com"
 def twaUrl = "https://" + twaHost + "/"
 
 android {
@@ -15,8 +17,8 @@ android {
         minSdk 24
         targetSdk 36
         // Raise versionCode by 1 for every upload to Google Play.
-        versionCode 1
-        versionName "1.0.0"
+        versionCode 2
+        versionName "1.1.0"
 
         manifestPlaceholders = [hostName: twaHost, launchUrl: twaUrl]
         resValue "string", "app_name", "Oh Stuffing!"
@@ -24,6 +26,10 @@ android {
         resValue "string", "launch_url", twaUrl
         resValue "string", "asset_statements",
                 "[{\\\"relation\\\": [\\\"delegate_permission/common.handle_all_urls\\\"], \\\"target\\\": {\\\"namespace\\\": \\\"web\\\", \\\"site\\\": \\\"https://" + twaHost + "\\\"}}]"
+        // Same as share_target in public/manifest.webmanifest, so Oh Stuffing shows up in
+        // Android's Share menu for links, text and screenshots.
+        resValue "string", "share_target",
+                "{\\\"action\\\":\\\"/share-target\\\",\\\"method\\\":\\\"POST\\\",\\\"enctype\\\":\\\"multipart/form-data\\\",\\\"params\\\":{\\\"title\\\":\\\"title\\\",\\\"text\\\":\\\"text\\\",\\\"url\\\":\\\"url\\\",\\\"files\\\":[{\\\"name\\\":\\\"images\\\",\\\"accept\\\":[\\\"image/*\\\"]}]}}"
         resValue "color", "colorPrimary", "#3F6B4A"
         resValue "color", "navigationColor", "#FBF7F0"
         resValue "color", "backgroundColor", "#FBF7F0"
