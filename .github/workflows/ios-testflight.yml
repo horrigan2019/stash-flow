@@ -21,7 +21,9 @@ permissions:
 
 jobs:
   build-and-upload:
-    runs-on: macos-26
+    # Apple requires the iOS 27 SDK (Xcode 27) for uploads from April 2027 (ITMS-90725).
+    # GitHub's xcode-27 image carries only the Xcode 27 toolchain.
+    runs-on: xcode-27
     timeout-minutes: 45
     defaults:
       run:
@@ -56,10 +58,16 @@ jobs:
 
       - name: Pick the newest Xcode
         run: |
-          XCODE=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
-          echo "Using $XCODE"
-          sudo xcode-select -s "$XCODE"
+          XCODE=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [ -n "$XCODE" ]; then
+            echo "Using $XCODE"
+            sudo xcode-select -s "$XCODE"
+          fi
           xcodebuild -version
+          if ! xcodebuild -version | grep -qE '^Xcode (2[7-9]|[3-9][0-9])'; then
+            echo "::error::Apple needs Xcode 27 or later for App Store uploads. This runner has: $(xcodebuild -version | head -1)"
+            exit 1
+          fi
 
       - name: Save the API key
         env:
