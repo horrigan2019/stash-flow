@@ -1198,7 +1198,18 @@
         <button class="chip-btn" id="settingsMockCancelBtn" type="button" hidden>Clear mock Pro unlock</button>
         <button class="chip-btn" id="settingsLogoutBtn" type="button" hidden>Log out</button>
         <button class="chip-btn" id="settingsOpenGateBtn" type="button">Log in</button>
+        <button class="chip-btn" id="settingsDeleteAccountBtn" type="button" hidden>Delete account</button>
       </div>
+      <form id="deleteAccountForm" hidden style="margin-top:12px;padding:12px;border:1.5px solid var(--border);border-radius:12px;background:var(--surface);">
+        <div class="hint" style="margin-top:0;">This deletes your account, the lists saved to it and your Nutrition Tracker settings, and cancels Pro. It can't be undone. Type your password to confirm.</div>
+        <input type="password" id="deleteAccountPassword" autocomplete="current-password" placeholder="Password" aria-label="Password" style="margin-top:8px;width:100%;">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;">
+          <button class="chip-btn" id="deleteAccountConfirmBtn" type="submit" style="background:#B3261E;color:#fff;border-color:#B3261E;">Delete my account</button>
+          <button class="chip-btn" id="deleteAccountCancelBtn" type="button">Keep my account</button>
+        </div>
+        <div class="hint" id="deleteAccountMsg" role="status" style="margin-top:6px;"></div>
+      </form>
+      <div class="hint" style="margin-top:8px;"><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/delete-account">Deleting your account</a></div>
     </div>
     <div class="field-row" id="installAppRow">
       <label>Phone home screen</label>
@@ -1967,6 +1978,10 @@
     if(manageBtn) manageBtn.hidden = !(accessSession.subscribed && !accessSession.mockPayments) || isBetaTester();
     if(mockCancel) mockCancel.hidden = !(subscribed && accessSession.mockPayments);
     if(logoutBtn) logoutBtn.hidden = !accessSession.authenticated;
+    var deleteAcctBtn = document.getElementById("settingsDeleteAccountBtn");
+    if(deleteAcctBtn) deleteAcctBtn.hidden = !accessSession.authenticated;
+    var deleteAcctForm = document.getElementById("deleteAccountForm");
+    if(deleteAcctForm && !accessSession.authenticated) deleteAcctForm.hidden = true;
     if(openGate){
       openGate.hidden = subscribed;
       openGate.textContent = accessSession.authenticated ? "Upgrade to Pro" : "Sign up / Start free trial";
@@ -2338,6 +2353,55 @@
       openAccountOrManage();
     });
     if(settingsLogoutBtn) settingsLogoutBtn.addEventListener("click", doLogout);
+    (function wireDeleteAccount(){
+      var openBtn = document.getElementById("settingsDeleteAccountBtn");
+      var form = document.getElementById("deleteAccountForm");
+      var pw = document.getElementById("deleteAccountPassword");
+      var cancelBtn = document.getElementById("deleteAccountCancelBtn");
+      var confirmBtn = document.getElementById("deleteAccountConfirmBtn");
+      var msg = document.getElementById("deleteAccountMsg");
+      if(!openBtn || !form || !pw) return;
+      openBtn.addEventListener("click", function(){
+        form.hidden = !form.hidden;
+        if(msg) msg.textContent = "";
+        if(!form.hidden) pw.focus();
+      });
+      if(cancelBtn) cancelBtn.addEventListener("click", function(){
+        form.hidden = true;
+        pw.value = "";
+      });
+      form.addEventListener("submit", async function(ev){
+        ev.preventDefault();
+        if(!pw.value){ if(msg) msg.textContent = "Type your password to confirm."; return; }
+        if(confirmBtn) confirmBtn.disabled = true;
+        if(msg) msg.textContent = "Deleting your account…";
+        try{
+          var res = await fetch("/api/auth/delete-account", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ password: pw.value })
+          });
+          var data = await res.json().catch(function(){ return {}; });
+          if(!res.ok || !data.ok) throw new Error(data.error || "Couldn't delete your account. Please try again.");
+          pw.value = "";
+          if(msg) msg.textContent = "";
+          form.hidden = true;
+          accessSession = {
+            authenticated: false, email: null, subscribed: false, isPro: false,
+            isInTrial: false, trialDaysRemaining: 0, plan: null,
+            mockPayments: accessSession.mockPayments, storeBackend: accessSession.storeBackend
+          };
+          applyAccessUI();
+          var hintEl = document.getElementById("accountSettingsHint");
+          if(hintEl) hintEl.textContent = "Your account was deleted. Lists on this phone are still here until you clear them.";
+        } catch(err){
+          if(msg) msg.textContent = err && err.message ? err.message : "Couldn't delete your account. Please try again.";
+        } finally {
+          if(confirmBtn) confirmBtn.disabled = false;
+        }
+      });
+    })();
     var continueFreeBtn = document.getElementById("continueFreeBtn");
     var continueFreeFromPricingBtn = document.getElementById("continueFreeFromPricingBtn");
     if(continueFreeBtn) continueFreeBtn.addEventListener("click", closeUpgradeGate);
