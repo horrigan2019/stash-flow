@@ -38,3 +38,14 @@ belong together, which hides the browser address bar. It must list:
 
 If the address bar still shows in the installed app, a fingerprint is
 missing from that file.
+
+## Selling Pro
+
+The Android app does not sell Pro: Google requires Google Play Billing, or
+its US alternative billing program, for subscriptions sold inside an app.
+The website detects the Play app (referrer `android-app://com.ohstuffing.app`,
+or `?android-app=1` for testing), hides checkout, trial and billing buttons,
+and says to upgrade at ohstuffing.com, with no link. People who already have
+Pro log in and it works. To sell in the app again later, set
+`ANDROID_APP_SELLS_PRO = true` in `public/index.html` after setting up
+Google's billing. No new .aab is needed for that switch itself.

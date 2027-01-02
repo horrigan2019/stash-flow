@@ -882,6 +882,7 @@
     border:none; background:transparent; color:var(--accent); font:inherit; font-weight:700;
     cursor:pointer; padding:8px 4px; text-decoration:underline; text-underline-offset:3px;
   }
+  html.web-only-purchase .buy-in-app{ display:none !important; }
   body.gated .wrap, body.gated .footer-actions{ filter:blur(2px); pointer-events:none; user-select:none; }
   @media (prefers-color-scheme: dark){
     .access-gate:not([data-force-light]){
@@ -907,7 +908,7 @@
   <div class="access-inner">
     <button type="button" class="access-dismiss" id="accessDismissBtn" aria-label="Close">✕</button>
     <div class="access-brand" id="accessBrand">Oh Stuffing!</div>
-    <p class="access-tag">Free grocery list forever. Pro adds Photo &amp; AI, flyer match, store compare, and leftover countdown — with a 7-day free trial.</p>
+    <p class="access-tag buy-in-app">Free grocery list forever. Pro adds Photo &amp; AI, flyer match, store compare, and leftover countdown — with a 7-day free trial.</p>
 
     <div class="access-panel" id="previewPanel">
       <h2>Free vs Pro</h2>
@@ -915,7 +916,7 @@
         <li><strong>Free:</strong> type items, aisle sorting, check off, meal planning, recipes, share list</li>
         <li><strong>Pro:</strong> unlimited fridge &amp; pantry scans, flyer price match, multi-store compare, leftover &amp; expiry countdown</li>
       </ul>
-      <p>Try Pro free for 7 days — you won’t be charged until day 7.</p>
+      <p class="buy-in-app">Try Pro free for 7 days — you won’t be charged until day 7.</p>
       <button type="button" class="primary" id="continueFreeBtn" style="background:var(--surface);color:var(--ink);border:1.5px solid var(--border);margin-top:4px;">Continue with free list</button>
     </div>
 
@@ -979,6 +980,11 @@
           <a href="/privacy">Privacy</a>
         </div>
       </div>
+    </div>
+
+    <div class="access-panel" id="webUpgradePanel" hidden>
+      <h2>Get Pro on our website</h2>
+      <p>Pro isn't sold in the Android app. To upgrade, open ohstuffing.com in your web browser. Then log in here with the same email and Pro turns on.</p>
     </div>
 
     <div class="access-panel" id="accountOnGate" hidden>
@@ -1906,6 +1912,30 @@
   }
 
   // ---------- Paid access (email auth + Stripe / mock) ----------
+  /*
+   * Google Play app: Pro is bought on the website only (Google's rules for apps
+   * that sell elsewhere: say where to upgrade, no purchase link). Set this to
+   * true to sell Pro inside the Android app again, once Google Play Billing or
+   * Google's US alternative billing program is set up. The website and the
+   * iPhone app are not affected either way.
+   */
+  var ANDROID_APP_SELLS_PRO = false;
+  var WEB_UPGRADE_TEXT = "Pro isn't sold in the Android app. Upgrade at ohstuffing.com in your web browser, then log in here.";
+  var inAndroidApp = (function(){
+    try{
+      var ref = String(document.referrer || "");
+      var qs = new URLSearchParams(window.location.search);
+      // The Play app's Trusted Web Activity opens the site with this referrer.
+      // Kept for the tab only: Chrome shares localStorage with the browser.
+      if(ref.indexOf("android-app://com.ohstuffing.app") === 0 || qs.get("android-app") === "1"){
+        sessionStorage.setItem("ohStuffing.androidApp", "1");
+      }
+      return sessionStorage.getItem("ohStuffing.androidApp") === "1";
+    }catch(e){ return false; }
+  })();
+  var webOnlyPurchase = inAndroidApp && !ANDROID_APP_SELLS_PRO;
+  if(webOnlyPurchase) document.documentElement.classList.add("web-only-purchase");
+
   var accessSession = {
     authenticated: false,
     email: null,
@@ -1997,7 +2027,9 @@
     var accountOnGate = document.getElementById("accountOnGate");
     var mockHint = document.getElementById("mockPayHint");
     if(authPanel) authPanel.hidden = loginGateHold ? false : accessSession.authenticated;
-    if(pricingPanel) pricingPanel.hidden = !(accessSession.authenticated && !subscribed);
+    if(pricingPanel) pricingPanel.hidden = webOnlyPurchase || !(accessSession.authenticated && !subscribed);
+    var webUpgradePanel = document.getElementById("webUpgradePanel");
+    if(webUpgradePanel) webUpgradePanel.hidden = !(webOnlyPurchase && !subscribed && !loginGateHold);
     if(accountOnGate) accountOnGate.hidden = !accessSession.authenticated;
     if(mockHint) mockHint.hidden = !(accessSession.mockPayments && accessSession.authenticated && !subscribed);
 
@@ -2023,7 +2055,7 @@
       } else if(subscribed){
         manageSubBtnEl.textContent = accessSession.mockPayments ? "Account" : "Manage";
       } else {
-        manageSubBtnEl.textContent = "Upgrade";
+        manageSubBtnEl.textContent = webOnlyPurchase ? "Pro" : "Upgrade";
       }
     }
     // Testers sign in like everyone else now, so the chip needs no extra buttons.
@@ -2048,12 +2080,16 @@
             : (accessSession.plan === "yearly" ? "Annual plan" : accessSession.plan === "weekly" || accessSession.plan === "monthly" ? "Weekly plan" : "Active")) +
           (accessSession.mockPayments ? " (mock payments)" : "");
       } else if(accessSession.authenticated){
-        hint.textContent = (accessSession.email || "Signed in") + " — free list is open. Start a 7-day Pro trial for Photo & AI, flyers, compare, and countdown.";
+        hint.textContent = webOnlyPurchase
+          ? (accessSession.email || "Signed in") + " — free list is open. " + WEB_UPGRADE_TEXT
+          : (accessSession.email || "Signed in") + " — free list is open. Start a 7-day Pro trial for Photo & AI, flyers, compare, and countdown.";
       } else {
-        hint.textContent = "Free list features work without an account. Sign up to try Pro free for 7 days ($1.99/wk or $39.99/yr after).";
+        hint.textContent = webOnlyPurchase
+          ? "Free list features work without an account. Already have Pro? Log in to use it here."
+          : "Free list features work without an account. Sign up to try Pro free for 7 days ($1.99/wk or $39.99/yr after).";
       }
     }
-    if(manageBtn) manageBtn.hidden = !(accessSession.subscribed && !accessSession.mockPayments) || isBetaTester();
+    if(manageBtn) manageBtn.hidden = webOnlyPurchase || !(accessSession.subscribed && !accessSession.mockPayments) || isBetaTester();
     if(mockCancel) mockCancel.hidden = !(subscribed && accessSession.mockPayments);
     if(logoutBtn) logoutBtn.hidden = !accessSession.authenticated;
     var deleteAcctBtn = document.getElementById("settingsDeleteAccountBtn");
@@ -2062,7 +2098,9 @@
     if(deleteAcctForm && !accessSession.authenticated) deleteAcctForm.hidden = true;
     if(openGate){
       openGate.hidden = subscribed;
-      openGate.textContent = accessSession.authenticated ? "Upgrade to Pro" : "Sign up / Start free trial";
+      openGate.textContent = webOnlyPurchase
+        ? (accessSession.authenticated ? "About Pro" : "Log in")
+        : (accessSession.authenticated ? "Upgrade to Pro" : "Sign up / Start free trial");
     }
     updateTrialCta();
   }
@@ -2096,7 +2134,13 @@
     if(gate) gate.hidden = false;
     applyAccessUI();
     var label = actionLabel || "Pro tools";
-    if(accessSession.authenticated){
+    if(webOnlyPurchase){
+      if(!accessSession.authenticated) setAuthMode("login");
+      setMsg(document.getElementById("checkoutMsg"), "", null);
+      setMsg(document.getElementById("authMsg"),
+        accessSession.authenticated ? "" : label + " is included in Pro. Already have Pro? Log in below.",
+        accessSession.authenticated ? null : "error");
+    } else if(accessSession.authenticated){
       setMsg(document.getElementById("authMsg"), "", null);
       setMsg(document.getElementById("checkoutMsg"),
         label + " is included in Pro. Start a 7-day free trial below — free list stays open anytime.", "error");
@@ -2161,6 +2205,10 @@
   }
 
   async function startCheckout(plan){
+    if(webOnlyPurchase){
+      openUpgradeGate("Pro tools");
+      return;
+    }
     if(isBetaTester()){
       applyAccessUI();
       closeUpgradeGate();
@@ -2229,7 +2277,7 @@
       openUpgradeGate("Pro tools");
       return;
     }
-    if(accessSession.mockPayments){
+    if(accessSession.mockPayments || webOnlyPurchase){
       openAccountSettings();
       return;
     }
@@ -2237,6 +2285,10 @@
   }
 
   async function openPortal(){
+    if(webOnlyPurchase){
+      openAccountSettings();
+      return;
+    }
     await refreshSession();
     if(isBetaTester()){
       openAccountSettings();
@@ -2350,7 +2402,7 @@
           accessSession = data.session || accessSession;
           loginGateHold = false;
           applyAccessUI();
-          setMsg(msg, hasProAccess() ? "Welcome back — Pro unlocked!" : "Account ready — start a 7-day Pro trial, or continue free.", "ok");
+          setMsg(msg, hasProAccess() ? "Welcome back — Pro unlocked!" : (webOnlyPurchase ? "Account ready — the free list is open. " + WEB_UPGRADE_TEXT : "Account ready — start a 7-day Pro trial, or continue free."), "ok");
           var synced = await syncAccountStash();
           if(synced === "saved" || synced === "merged"){
             showBetaToast("Signed in. Lists from this phone are saved on your account.");
@@ -2494,7 +2546,9 @@
             alert("Purchase restored — Pro is unlocked on this account.");
           } else if(accessSession.authenticated){
             setMsg(document.getElementById("checkoutMsg"),
-              "No active Pro trial or subscription found for this account. Start a free trial below.", "error");
+              webOnlyPurchase
+                ? "No Pro subscription found for this account. " + WEB_UPGRADE_TEXT
+                : "No active Pro trial or subscription found for this account. Start a free trial below.", "error");
           } else {
             setAuthMode("login");
             setMsg(document.getElementById("authMsg"),
@@ -6248,9 +6302,14 @@
     if(code === "image_rejected") return "That photo didn't work — try a different one (JPEG, PNG, WebP or GIF).";
     if(code === "rate_limited") return "Too many requests right now — wait a moment and try again.";
     if(code === "images_unavailable") return "Photos aren't supported in this view.";
-    if(code === "subscription_required") return "Pro needs a free trial or subscription — tap Upgrade ($1.99/wk or $39.99/yr after 7 days free).";
+    if(code === "subscription_required") return webOnlyPurchase ? "This is part of Pro. " + WEB_UPGRADE_TEXT : "Pro needs a free trial or subscription — tap Upgrade ($1.99/wk or $39.99/yr after 7 days free).";
     if(code === "auth_required"){
       // Don't tell a logged-in user to sign in — they need Upgrade (or a session refresh).
+      if(webOnlyPurchase){
+        return accessSession.authenticated
+          ? "This is part of Pro. " + WEB_UPGRADE_TEXT
+          : "This is part of Pro. Already have Pro? Log in from Settings.";
+      }
       if(accessSession.authenticated){
         return "Pro needs a free trial or subscription — tap Upgrade ($1.99/wk or $39.99/yr after 7 days free).";
       }
@@ -7569,7 +7628,9 @@
         if(gate) gate.hidden = true;
         document.body.classList.remove("gated");
         setShotStatus(
-          accessSession.authenticated
+          webOnlyPurchase
+            ? "Reading screenshots is part of Pro. " + (accessSession.authenticated ? WEB_UPGRADE_TEXT : "Already have Pro? Log in from Settings.")
+            : accessSession.authenticated
             ? "Reading screenshots is part of Pro. Start a free 7-day trial to use it."
             : "Reading screenshots is part of Pro. Sign in to try it free for 7 days.",
           { upgrade: true }
